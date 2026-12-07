@@ -1,0 +1,6 @@
+# Ignore node_modules, internal git, and backend test files
+backend/node_modules
+.git
+.github
+supabase
+*.sql

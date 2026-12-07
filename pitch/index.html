@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Datalytics — Pitch Diretoria Elis Brasil</title>
+<link rel="icon" href="../frontend/public/elis-logo.png" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --cyan:#18C3DA; --blue:#1E6FB8; --navy:#23237E; --ink:#13205B; --muted:#5B6A85;
+    --grad: linear-gradient(135deg,#18C3DA 0%,#1E6FB8 55%,#23237E 100%);
+    --grad-h: linear-gradient(90deg,#18C3DA 0%,#1E6FB8 55%,#23237E 100%);
+    --bg:#F4F8FC;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font-family:'Inter',system-ui,sans-serif; background:#0d1a4d; color:var(--ink); overflow:hidden; }
+  .deck { position:relative; width:100vw; height:100vh; height:100dvh; }
+  .slide {
+    position:absolute; inset:0; display:flex; flex-direction:column; justify-content:safe center;
+    padding: 4.5vh 6.5vw 9.5vh; background: var(--bg);
+    overflow-y:auto; overflow-x:hidden;
+    opacity:0; pointer-events:none; transform: translateX(40px); transition: opacity .42s ease, transform .42s ease;
+  }
+  .slide.active { opacity:1; pointer-events:auto; transform:none; }
+  .slide.dark { background: var(--grad); color:#fff; }
+  .slide.dark .muted { color: rgba(255,255,255,.85); }
+  .slide::before { content:''; position:fixed; top:-20vh; right:-12vw; width:55vw; height:55vw; border-radius:50%;
+    background: radial-gradient(circle, rgba(24,195,218,.10), transparent 60%); pointer-events:none; }
+  .slide.dark::before { background: radial-gradient(circle, rgba(255,255,255,.14), transparent 60%); }
+
+  .kicker { font-size: clamp(11px,1vw,14px); font-weight:700; letter-spacing:.22em; text-transform:uppercase; color:var(--blue); margin-bottom:1vh; }
+  .dark .kicker { color: #BDF3FA; }
+  h1 { font-size: clamp(32px,4.8vw,74px); font-weight:800; line-height:1.06; letter-spacing:-.025em; margin:0 0 1.8vh; }
+  h2 { font-size: clamp(23px,3vw,46px); font-weight:800; line-height:1.12; letter-spacing:-.02em; margin:0 0 1.2vh; }
+  .bar { width:84px; height:4px; border-radius:4px; background:var(--grad-h); margin: 0 0 2.4vh; shrink:0; }
+  .dark .bar { background:#fff; }
+  p.lead { font-size: clamp(15px,1.5vw,23px); line-height:1.5; color:var(--muted); max-width: 62ch; margin:0; font-weight:400; }
+  .dark p.lead { color: rgba(255,255,255,.92); }
+  .muted { color: var(--muted); }
+  .grad-text { background: var(--grad-h); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .dark .hl { color:#BDF3FA; }
+
+  .grid { display:grid; gap: 1.5vw; margin-top: 2.2vh; }
+  .g2 { grid-template-columns: repeat(2,1fr); } .g3 { grid-template-columns: repeat(3,1fr); } .g4 { grid-template-columns: repeat(4,1fr); }
+  .card { background:#fff; border:1px solid rgba(30,111,184,.10); border-radius:18px; padding: 2.2vh 1.4vw;
+    box-shadow: 0 14px 34px -18px rgba(22,60,130,.32); }
+  .card h3 { margin: 1vh 0 .6vh; font-size: clamp(14px,1.25vw,20px); font-weight:700; color:var(--ink); }
+  .card p, .card li { margin:0; font-size: clamp(12px,.98vw,15px); line-height:1.48; color:var(--muted); }
+  .card ul { margin:.6vh 0 0; padding-left:1.1rem; display:grid; gap:.45vh; }
+  .ico { width: clamp(38px,3.2vw,54px); height: clamp(38px,3.2vw,54px); border-radius:50%; display:flex; align-items:center; justify-content:center;
+    font-size: clamp(17px,1.45vw,24px); background: linear-gradient(135deg,#18C3DA,#12A6C4); box-shadow: 0 10px 22px -8px rgba(24,195,218,.7); }
+  .dark .card { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.22); box-shadow:none; backdrop-filter: blur(6px); }
+  .dark .card h3 { color:#fff; } .dark .card p, .dark .card li { color: rgba(255,255,255,.88); }
+
+  .pain { display:flex; gap:1vw; align-items:flex-start; }
+  .pain .x { flex-shrink:0; width:34px; height:34px; border-radius:10px; background:#FEE2E2; color:#DC2626; display:flex; align-items:center; justify-content:center; font-weight:800; }
+
+  .table-wrap { width:100%; overflow-x:auto; border-radius:16px; box-shadow: 0 14px 34px -18px rgba(22,60,130,.35); margin-top:2vh; background:#fff; }
+  table { width:100%; min-width:680px; border-collapse:separate; border-spacing:0; font-size: clamp(11px,.98vw,15px); background:#fff; }
+  thead { background: var(--grad-h); }
+  th { background: transparent; color:#fff; font-weight:700; text-transform:uppercase; letter-spacing:.06em; font-size:.78em; padding: 1.4vh 1vw; text-align:center; }
+  th:first-child, td:first-child { text-align:left; }
+  td { padding: 1.08vh 1vw; border-bottom:1px solid #EDF2F8; text-align:center; color:#33415C; }
+  tr:nth-child(even) td { background:#F7FAFD; }
+  td.us { background: rgba(24,195,218,.12); font-weight:700; }
+  th.us { background: rgba(10, 22, 82, .38); }
+  .ok { color:#059669; font-weight:800; } .no { color:#DC2626; font-weight:800; } .mid { color:#D97706; font-weight:800; }
+
+  .plant-tags { display:flex; flex-wrap:wrap; gap:8px; margin-top:1.2vh; }
+  .ptag { padding: 6px 12px; border-radius:999px; font-size: clamp(11px,.92vw,13.5px); font-weight:600; background:#EAF3FC; color:var(--ink); border:1px solid rgba(30,111,184,.16); }
+  .ptag.pilot { background: var(--grad-h); color:#fff; border-color:transparent; font-weight:700; box-shadow: 0 6px 14px -6px rgba(30,111,184,.65); }
+
+  .timeline { position:relative; margin-top:3vh; display:grid; grid-template-columns: repeat(6,1fr); gap: 1vw; }
+  .timeline::before { content:''; position:absolute; top: 22px; left: 3%; right: 3%; height:4px; border-radius:4px; background: var(--grad-h); }
+  .phase { position:relative; text-align:center; }
+  .dot { width:44px; height:44px; margin:0 auto 1.3vh; border-radius:50%; background:#fff; border: 4px solid var(--blue);
+    display:flex; align-items:center; justify-content:center; font-weight:800; color:var(--navy); position:relative; z-index:1; box-shadow: 0 6px 16px -6px rgba(22,60,130,.5); }
+  .phase.goal .dot { background: var(--grad); color:#fff; border-color:#fff; }
+  .phase h4 { margin:0 0 .5vh; font-size: clamp(12px,1.05vw,16px); color:var(--ink); }
+  .phase .date { font-size: clamp(10px,.88vw,12.5px); font-weight:700; color:var(--blue); margin-bottom:.6vh; }
+  .phase p { margin:0; font-size: clamp(10px,.82vw,12.5px); color:var(--muted); line-height:1.38; }
+
+  .pill { display:inline-flex; align-items:center; gap:.5em; padding:.55em 1.05em; border-radius:999px; font-weight:700; font-size: clamp(11.5px,1vw,15px); }
+  .pill.solid { background: var(--grad-h); color:#fff; }
+  .pill.light { background:#fff; color:var(--navy); }
+  .pill.glass { background: rgba(255,255,255,.16); color:#fff; border:1px solid rgba(255,255,255,.3); }
+
+  .big-num { font-size: clamp(30px,3.8vw,58px); font-weight:800; letter-spacing:-.03em; }
+  .center { text-align:center; align-items:center; justify-content:center; }
+  .logo-badge { width: clamp(60px,5.6vw,88px); height: clamp(60px,5.6vw,88px); border-radius:22px; background:#fff; display:flex; align-items:center; justify-content:center; box-shadow:0 16px 36px -10px rgba(0,0,0,.4); margin-bottom: 2.5vh; shrink:0; }
+  .logo-badge img { width:65%; }
+
+  /* Chrome */
+  .progress { position:fixed; left:0; bottom:0; height:5px; background: var(--grad-h); transition: width .4s ease; z-index:10; }
+  .nav { position:fixed; right: 2vw; bottom: 1.8vh; display:flex; align-items:center; gap:10px; z-index:10; }
+  .nav button { width:38px; height:38px; border-radius:50%; border:1px solid rgba(30,111,184,.25); background:#fff; color:var(--navy); font-size:18px; cursor:pointer; box-shadow:0 6px 14px -6px rgba(22,60,130,.4); }
+  .nav button:hover { background: var(--blue); color:#fff; }
+  .counter { font-size:12.5px; font-weight:700; color:var(--muted); background:#fff; padding:7px 12px; border-radius:999px; box-shadow:0 6px 14px -6px rgba(22,60,130,.3); }
+  .brand { position:fixed; left: 2vw; bottom: 2vh; display:flex; align-items:center; gap:10px; z-index:10; font-size:11.5px; font-weight:700; letter-spacing:.1em; color:var(--muted); background:#fff; padding:5px 14px 5px 6px; border-radius:999px; box-shadow:0 6px 14px -6px rgba(22,60,130,.3); }
+  .brand img { width:24px; height:24px; border-radius:50%; background:#fff; padding:3px; }
+  .slide > * { position:relative; z-index:1; }
+  .reveal > * { opacity:0; transform: translateY(12px); transition: all .45s ease; }
+  .slide.active .reveal > * { opacity:1; transform:none; }
+  .slide.active .reveal > *:nth-child(2) { transition-delay:.07s } .slide.active .reveal > *:nth-child(3) { transition-delay:.14s }
+  .slide.active .reveal > *:nth-child(4) { transition-delay:.21s } .slide.active .reveal > *:nth-child(5) { transition-delay:.28s }
+  .slide.active .reveal > *:nth-child(6) { transition-delay:.35s }
+
+  @media (max-width: 960px) {
+    .slide { justify-content: flex-start; padding: 3.5vh 5vw 11vh; }
+    .g3, .g4 { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .timeline { grid-template-columns: repeat(3,1fr); row-gap: 2.4vh; }
+    .timeline::before { display:none; }
+  }
+  @media (max-width: 620px) {
+    .slide { padding: 24px 18px 92px; }
+    .g2, .g3, .g4 { grid-template-columns: 1fr; gap: 10px; }
+    .timeline { grid-template-columns: 1fr 1fr; }
+    .card { padding: 14px 16px; }
+    .brand span.sub { display:none; }
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <!-- 1. Capa -->
+  <section class="slide dark center">
+    <div class="logo-badge"><img src="../frontend/public/elis-logo.png" alt="Elis" /></div>
+    <div class="kicker">Desafio Regional CNN · Apresentação à Diretoria Elis Brasil</div>
+    <h1>Datalytics</h1>
+    <p class="lead" style="text-align:center">Não mostramos apenas o que está acontecendo.<br/><strong class="hl">Mostramos o que vai acontecer — e como evitar.</strong></p>
+    <div style="margin-top:3.2vh; display:flex; gap:10px; flex-wrap:wrap; justify-content:center">
+      <span class="pill light">⚡ Tempo real</span>
+      <span class="pill light">🤖 IA Preditiva</span>
+      <span class="pill light">🌎 PT · EN · FR</span>
+      <span class="pill glass">🏭 Piloto: Ananindeua (PA)</span>
+    </div>
+    <p style="margin-top:3vh; font-size:clamp(12px,1vw,15px); opacity:.88; font-weight:500">
+      Desenvolvido por <strong>Luiz Barbosa</strong> · Unidade Ananindeua — Regional CNN
+    </p>
+  </section>
+
+  <!-- 2. Problema -->
+  <section class="slide">
+    <div class="kicker">O problema real nas plantas</div>
+    <h2>Hoje, descobrimos os problemas <span class="grad-text">depois</span> que eles acontecem</h2>
+    <div class="bar"></div>
+    <div class="grid g2 reveal">
+      <div class="card pain"><span class="x">✕</span><div><h3 style="margin-top:0">Atraso descoberto pelo cliente</h3><p>Sem um farol único de saídas do turno, o risco de quebra de SLA hospitalar/hoteleiro só explode quando o cliente cobra.</p></div></div>
+      <div class="card pain"><span class="x">✕</span><div><h3 style="margin-top:0">Débito D-1 e eficiência só no fechamento</h3><p>Peças herdadas do dia anterior sobrecarregam a planta e geram rotas avulsas caras, percebidas tarde demais.</p></div></div>
+      <div class="card pain"><span class="x">✕</span><div><h3 style="margin-top:0">Dados espalhados em silos</h3><p>Planilhas por unidade, grupos de WhatsApp e relatórios estáticos — horas de supervisão perdidas consolidando números.</p></div></div>
+      <div class="card pain"><span class="x">✕</span><div><h3 style="margin-top:0">Gestão reativa entre regionais</h3><p>Sem alertas ativos e sem visão padronizada entre as 15 unidades da CNN e demais regionais do Brasil.</p></div></div>
+    </div>
+  </section>
+
+  <!-- 3. Solução -->
+  <section class="slide">
+    <div class="kicker">A solução</div>
+    <h2>Uma central inteligente de <span class="grad-text">Produção & Expedição</span></h2>
+    <div class="bar"></div>
+    <div class="grid g3 reveal">
+      <div class="card"><div class="ico">🚦</div><h3>Farol da Expedição</h3><p>Saídas do dia com status 🟢 no prazo, 🟡 próximo do limite e 🔴 atrasado, regra D-1 (94%) e sugestão inteligente de rota avulsa.</p></div>
+      <div class="card"><div class="ico">🏭</div><h3>Eficiência & Débito D-1</h3><p>(Peso expedido ÷ peso recebido) × 100, global e por cliente, meta de 94% e cálculo automático do impacto do Débito D-1.</p></div>
+      <div class="card"><div class="ico">💸</div><h3>Custo Oculto & Alertas</h3><p>Quantifica em R$ o gasto com rotas extras e dispara alertas proativos antes do vencimento da janela do cliente.</p></div>
+      <div class="card"><div class="ico">🤖</div><h3>IA Copilot Operacional</h3><p>Análises em linguagem natural, predição de gargalos e relatório diário — com fallback determinístico se a IA oscilar.</p></div>
+      <div class="card"><div class="ico">📺</div><h3>Modo TV & Responsivo</h3><p>Painel dedicado para TVs nas docas de expedição + 100% responsivo no celular do diretor, tablet ou PC.</p></div>
+      <div class="card"><div class="ico">📡</div><h3>Pronto para Planta 4.0</h3><p>Módulos prontos de Estoque, Rastreabilidade RFID por setor, Eficiência de Máquinas (OEE), NPS, App Motorista e Usuários.</p></div>
+    </div>
+  </section>
+
+  <!-- 4. Demo -->
+  <section class="slide dark center">
+    <div class="kicker">Demonstração ao vivo</div>
+    <h1 style="font-size:clamp(28px,3.8vw,60px)">Não é promessa de slide. <span class="hl">Já está rodando.</span></h1>
+    <div class="grid g4 reveal" style="max-width:1200px; width:100%; text-align:left">
+      <div class="card"><h3>1 · Padrão MyElis</h3><p>Carregamento claro + Login idêntico ao portal MyElis, trilíngue (PT / EN / FR).</p></div>
+      <div class="card"><h3>2 · Unidades CNN</h3><p>Seletor com as 15 plantas reais da Regional CNN, iniciando por Ananindeua.</p></div>
+      <div class="card"><h3>3 · Farol & Eficiência</h3><p>Débito D-1, custo oculto em R$, meta de 94% e priorização de risco de SLA.</p></div>
+      <div class="card"><h3>4 · IA + Modo TV</h3><p>Copiloto respondendo ao vivo e visão instantânea para o chão de fábrica.</p></div>
+    </div>
+  </section>
+
+  <!-- 5. Diferenciais -->
+  <section class="slide">
+    <div class="kicker">Diferencial competitivo</div>
+    <h2>6 razões que colocam o Datalytics <span class="grad-text">à frente</span></h2>
+    <div class="bar"></div>
+    <div class="grid g3 reveal">
+      <div class="card"><div class="ico">✅</div><h3>12 módulos funcionando hoje</h3><p>Construído por quem vive a operação em Ananindeua — risco técnico e custo de desenvolvimento drasticamente menores.</p></div>
+      <div class="card"><div class="ico">🔌</div><h3>100% desacoplado do COALA</h3><p>Zero consulta direta ao banco transacional do COALA: sem risco de travar o ERP e sem fila burocrática.</p></div>
+      <div class="card"><div class="ico">🤖</div><h3>IA generativa + regras</h3><p>Une inteligência artificial contextual com regras operacionais determinísticas da lavanderia industrial.</p></div>
+      <div class="card"><div class="ico">🚨</div><h3>Da reação à prevenção</h3><p>Transforma dados em alerta acionável antes que a falha chegue ao hospital ou hotel cliente.</p></div>
+      <div class="card"><div class="ico">🌎</div><h3>Identidade MyElis & Trilíngue</h3><p>Mesma linguagem visual corporativa e suporte nativo a Português, Inglês e Francês (padrão Grupo Elis).</p></div>
+      <div class="card"><div class="ico">💰</div><h3>Licença zero por usuário/TV</h3><p>Stack open-source moderno: escalar para 15 plantas da CNN ou todo o Brasil não multiplica mensalidade por tela.</p></div>
+    </div>
+  </section>
+
+  <!-- 6. Comparativo -->
+  <section class="slide">
+    <div class="kicker">Por que é superior às alternativas</div>
+    <h2>Só o Datalytics atende <span class="grad-text">todos os critérios da operação</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Critério Decisivo</th><th class="us">Datalytics Elis</th><th>Planilhas + WhatsApp</th><th>BI Tradicional</th><th>Relatórios ERP</th><th>Dashboards Estáticos</th></tr></thead>
+        <tbody>
+          <tr><td>Tempo real & Modo TV de chão de fábrica</td><td class="us ok">✔ Nativo</td><td class="no">✕</td><td class="mid">~ Parcial</td><td class="no">✕</td><td class="mid">~</td></tr>
+          <tr><td>Alertas proativos antes da quebra de SLA</td><td class="us ok">✔ Automático</td><td class="no">✕ Manual</td><td class="mid">~ Limitado</td><td class="no">✕</td><td class="no">✕</td></tr>
+          <tr><td>Cálculo de Débito D-1 e Custo Oculto (R$)</td><td class="us ok">✔ Nativo</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td></tr>
+          <tr><td>IA Copilot operacional integrada</td><td class="us ok">✔ Com fallback</td><td class="no">✕</td><td class="mid">💲 Pago à parte</td><td class="no">✕</td><td class="no">✕</td></tr>
+          <tr><td>Sem acesso direto ao banco do COALA</td><td class="us ok">✔ Desacoplado</td><td class="ok">✔</td><td class="mid">~</td><td class="no">✕</td><td class="mid">~</td></tr>
+          <tr><td>Trilíngue (PT / EN / FR) + Mobile/PC/TV</td><td class="us ok">✔ Completo</td><td class="no">✕</td><td class="mid">~</td><td class="no">✕</td><td class="no">✕</td></tr>
+          <tr><td>Custo de licença por operador ou TV</td><td class="us ok">R$ 0</td><td class="ok">R$ 0</td><td class="no">💲 Por usuário</td><td class="mid">Já pago</td><td>—</td></tr>
+          <tr><td>Prontidão imediata para piloto</td><td class="us ok">✔ Pronto hoje</td><td class="ok">✔</td><td class="no">✕ Meses</td><td class="ok">✔</td><td class="mid">Protótipo</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 7. Impacto -->
+  <section class="slide">
+    <div class="kicker">Por que deve ser implantado</div>
+    <h2>Impacto direto em <span class="grad-text">SLA, margem financeira e padronização</span></h2>
+    <div class="bar"></div>
+    <div class="grid g3 reveal">
+      <div class="card"><div class="ico">⏱️</div><h3>Ganho Operacional</h3><p>Antecipação de atrasos na doca, eliminação de horas semanais gastas montando planilhas manuais e comparabilidade imediata entre plantas.</p></div>
+      <div class="card"><div class="ico">💰</div><h3>Proteção de Margem</h3><p>Redução de rotas avulsas emergenciais, combustível extra e horas extras de motoristas causadas por falta de visibilidade do Débito D-1.</p></div>
+      <div class="card"><div class="ico">⭐</div><h3>Retenção & NPS Cliente</h3><p>Cumprimento rigoroso do SLA hospitalar e hoteleiro e base pronta para integrar status de entrega ao portal MyElis.</p></div>
+    </div>
+  </section>
+
+  <!-- 8. Mapa Real de Expansão Regional CNN -> Brasil -->
+  <section class="slide">
+    <div class="kicker">Escala Real · Regional CNN → Brasil</div>
+    <h2>De <span class="grad-text">Ananindeua</span> para as 15 unidades da CNN e todo o Brasil</h2>
+    <div class="bar"></div>
+    <div class="grid g2 reveal">
+      <div class="card">
+        <h3>🧭 Eixo Norte & Centro-Oeste (7 unidades)</h3>
+        <p>Início imediato pela planta piloto onde a solução nasceu, seguido pelas unidades do Centro-Oeste e Norte:</p>
+        <div class="plant-tags">
+          <span class="ptag pilot">★ Ananindeua (PA) · Piloto</span>
+          <span class="ptag">Anápolis (GO)</span>
+          <span class="ptag">Brasília 1 (DF)</span>
+          <span class="ptag">Brasília 2 - Acqua Flash (DF)</span>
+          <span class="ptag">Cuiabá (MT)</span>
+          <span class="ptag">Dourados (MS)</span>
+          <span class="ptag">Palmas (TO)</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>☀️ Eixo Nordeste (8 unidades) + Expansão Nacional</h3>
+        <p>Rollout padronizado nas 8 unidades do Nordeste e replicação nacional para as demais regionais Elis Brasil:</p>
+        <div class="plant-tags">
+          <span class="ptag">Eusébio (CE)</span>
+          <span class="ptag">Eusébio Confecção (CE)</span>
+          <span class="ptag">Maceió (AL)</span>
+          <span class="ptag">Natal (RN)</span>
+          <span class="ptag">Paço do Lumiar (MA)</span>
+          <span class="ptag">Paulista (PE)</span>
+          <span class="ptag">Sauípe - MJO (BA)</span>
+          <span class="ptag">Timon (MA)</span>
+          <span class="ptag" style="background:#EFF6FF;border-style:dashed">+ Sul & Sudeste (Nacional)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. Cronograma de Implantação Completa -->
+  <section class="slide">
+    <div class="kicker">Previsão de implantação completa</div>
+    <h2>Piloto Ananindeua em <span class="grad-text">60 dias</span> · Brasil 100% em <span class="grad-text">~9 meses</span></h2>
+    <div class="timeline reveal">
+      <div class="phase"><div class="dot">0</div><div class="date">Mês 1</div><h4>Kick-off</h4><p>Sponsor, validação TI/InfoSec e baseline de Ananindeua</p></div>
+      <div class="phase"><div class="dot">1</div><div class="date">Mês 2</div><h4>Fundação</h4><p>Nuvem corporativa, SSO @elis.com, automação de dados e Teams</p></div>
+      <div class="phase"><div class="dot">2</div><div class="date">Mês 2–3</div><h4>Piloto Ananindeua</h4><p>TV na expedição + operação real · Gate Go/No-Go (Dia 60)</p></div>
+      <div class="phase"><div class="dot">3</div><div class="date">Mês 4–5</div><h4>CNN: CO/Norte + NE</h4><p>15 unidades CNN em ondas quinzenais (Anápolis, Brasília, Eusébio…)</p></div>
+      <div class="phase"><div class="dot">4</div><div class="date">Mês 6–8</div><h4>Rollout Brasil</h4><p>Demais regionais + painel executivo consolidado Brasil</p></div>
+      <div class="phase goal"><div class="dot">🏁</div><div class="date">Mês 9</div><h4>Sustentação TI</h4><p>Handover corporativo e abertura do Roadmap v4</p></div>
+    </div>
+    <div class="grid g3" style="margin-top:3.2vh">
+      <div class="card center" style="display:flex;flex-direction:column"><span class="big-num grad-text">60 dias</span><p>para resultado medido em Ananindeua</p></div>
+      <div class="card center" style="display:flex;flex-direction:column"><span class="big-num grad-text">15 plantas</span><p>da Regional CNN ativas até o Mês 5</p></div>
+      <div class="card center" style="display:flex;flex-direction:column"><span class="big-num grad-text">~9 meses</span><p>para implantação nacional completa</p></div>
+    </div>
+  </section>
+
+  <!-- 10. O Que Precisamos Realmente para Implantar (Todos os Cenários) -->
+  <section class="slide">
+    <div class="kicker">Viabilidade Técnica & Governança</div>
+    <h2>O que precisamos <span class="grad-text">realmente</span> para implantar</h2>
+    <div class="bar"></div>
+    <div class="grid g4 reveal">
+      <div class="card">
+        <div class="ico">🔄</div>
+        <h3>1. Dados (3 níveis)</h3>
+        <ul>
+          <li><strong>Dia 1:</strong> Upload Excel/CSV exportado (já pronto no sistema).</li>
+          <li><strong>Automático:</strong> Leitura agendada das pastas SharePoint/SFTP das plantas (15 min).</li>
+          <li><strong>4.0:</strong> Réplica BI + APIs de balanças/RFID (sem banco COALA).</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="ico">☁️</div>
+        <h3>2. Infra & Segurança</h3>
+        <ul>
+          <li><strong>Nuvem Elis</strong> (Azure/AWS) ou container <strong>Docker interno</strong>.</li>
+          <li>Banco PostgreSQL gerenciado com backup diário.</li>
+          <li><strong>SSO Entra ID</strong> (@elis.com), HTTPS, Key Vault e revisão LGPD.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="ico">📺</div>
+        <h3>3. Nas Plantas & Alertas</h3>
+        <ul>
+          <li><strong>1 Smart TV</strong> (ou TV + Mini-PC Kiosk) + rede/Wi-Fi na doca.</li>
+          <li>PCs/celulares já existentes (zero compra de computadores).</li>
+          <li>Alertas via <strong>Webhook MS Teams</strong> (R$ 0) ou <strong>WhatsApp API Oficial</strong>.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="ico">👥</div>
+        <h3>4. Pessoas & Escala</h3>
+        <ul>
+          <li><strong>Líder do Produto:</strong> Luiz Barbosa (Ananindeua).</li>
+          <li><strong>Apoio TI Elis:</strong> 1 ponto focal de Infra/Segurança.</li>
+          <li><strong>Por planta:</strong> 1 multiplicador local (treinamento de 2h).</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 11. Por que vencer -->
+  <section class="slide dark">
+    <div class="kicker">Por que merece a vitória</div>
+    <h2>Nasceu na planta. Entrega além do desafio. <span class="hl">Pronto para o Brasil.</span></h2>
+    <div class="bar"></div>
+    <div class="grid g2 reveal">
+      <div class="card"><h3>🎯 Dor real resolvida na veia</h3><p>Criado dentro da rotina operacional de Ananindeua focando nas métricas que definem o resultado da diretoria: SLA, eficiência 94% e custo extra.</p></div>
+      <div class="card"><h3>⚡ Alta entrega com eficiência extrema</h3><p>Um único desenvolvedor entregou 12 módulos full-stack, IA, Modo TV e sistema trilíngue — provando agilidade e domínio técnico.</p></div>
+      <div class="card"><h3>🛡️ Viável para a TI desde o Dia 1</h3><p>Opera hoje via planilha/SharePoint sem depender de mudanças no COALA e escala com segurança para a nuvem corporativa Elis.</p></div>
+      <div class="card"><h3>🌎 Visão Grupo Elis</h3><p>Design alinhado ao MyElis e idiomas Português, Inglês e Francês prontos para visibilidade internacional.</p></div>
+    </div>
+  </section>
+
+  <!-- 12. CTA -->
+  <section class="slide center">
+    <div class="kicker">Próximo passo</div>
+    <h1 style="font-size:clamp(28px,4vw,60px)">Autorização do <span class="grad-text">Piloto em Ananindeua</span></h1>
+    <p class="lead" style="text-align:center">Em 60 dias, resultados reais medidos na planta piloto.<br/>Em 5 meses, toda a Regional CNN. Em 9 meses, toda a Elis Brasil.</p>
+    <div style="margin-top:3.5vh; display:flex; gap:12px; flex-wrap:wrap; justify-content:center">
+      <span class="pill solid">Datalytics · Elis Brasil</span>
+    </div>
+    <p class="muted" style="margin-top:2.8vh; font-size:clamp(12px,1vw,15px); font-weight:600">
+      Luiz Barbosa · Unidade Ananindeua (PA) · Regional CNN
+    </p>
+  </section>
+</div>
+
+<div class="brand"><img src="../frontend/public/elis-logo.png" alt="" /><span>DATALYTICS <span class="sub">· REGIONAL CNN</span></span></div>
+<div class="nav"><button id="prev" aria-label="Anterior">‹</button><span class="counter" id="counter">1 / 12</span><button id="next" aria-label="Próximo">›</button></div>
+<div class="progress" id="progress"></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  let i = Math.min(Math.max(parseInt(location.hash.slice(1)) - 1 || 0, 0), slides.length - 1);
+  const show = (n) => {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => {
+      s.classList.toggle('active', k === i);
+      if (k === i) s.scrollTop = 0;
+    });
+    document.getElementById('counter').textContent = `${i + 1} / ${slides.length}`;
+    document.getElementById('progress').style.width = `${((i + 1) / slides.length) * 100}%`;
+    history.replaceState(null, '', `#${i + 1}`);
+  };
+  document.getElementById('next').onclick = () => show(i + 1);
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(i + 1); }
+    if (['ArrowLeft', 'PageUp'].includes(e.key)) show(i - 1);
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+    if (e.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  });
+  let x0 = null;
+  document.addEventListener('touchstart', e => x0 = e.touches[0].clientX, { passive: true });
+  document.addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1)); x0 = null; }, { passive: true });
+  show(i);
+</script>
+</body>
+</html>
