@@ -33,11 +33,8 @@ export default function EficienciaOperacional() {
 
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-        <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Eficiência Operacional (Máquinas)</h2>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Análise OEE e impacto da carga diária no maquinário</p>
-        </div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+        <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>Eficiência de Máquinas (OEE)</h2>
         <div className="flex flex-wrap items-center gap-3">
           <select
             className="text-xs px-3 py-1.5 rounded-lg outline-none"
@@ -93,7 +90,6 @@ function IoTKPICard({ title, value, icon, accent, onClick }: { title: string, va
       <div>
         <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{title}</p>
         <p className="text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>{value}</p>
-        {onClick && <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>Clique para detalhes</span>}
       </div>
       <div className="text-3xl opacity-80">{icon}</div>
     </div>
@@ -133,19 +129,19 @@ function MachineCard({ machine }: { machine: any }) {
           <span>Disponibilidade</span>
           <span className="font-mono">{machine.a.toFixed(1)}%</span>
         </div>
-        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}><div className="h-full bg-blue-500 transition-all duration-700 ease-out" style={{ width: `${machine.a}%` }} /></div>
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}><div className="h-full bg-blue-500 transition-all duration-700 ease-out" style={{ width: `${machine.a}%` }} /></div>
         
         <div className="flex justify-between text-xs pt-1">
           <span>Performance</span>
           <span className="font-mono">{machine.p.toFixed(1)}%</span>
         </div>
-        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}><div className="h-full bg-yellow-500 transition-all duration-700 ease-out" style={{ width: `${machine.p}%` }} /></div>
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}><div className="h-full bg-amber-500 transition-all duration-700 ease-out" style={{ width: `${machine.p}%` }} /></div>
         
         <div className="flex justify-between text-xs pt-1">
           <span>Qualidade</span>
           <span className="font-mono">{machine.q.toFixed(1)}%</span>
         </div>
-        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}><div className="h-full bg-green-500 transition-all duration-700 ease-out" style={{ width: `${machine.q}%` }} /></div>
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}><div className="h-full bg-emerald-500 transition-all duration-700 ease-out" style={{ width: `${machine.q}%` }} /></div>
       </div>
 
       {/* Impacto D-1 & Alerta de Gargalo */}

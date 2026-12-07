@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../lib/supabase'
-import FilterBar, { FilterConfig } from '../components/FilterBar'
+import FilterBar from '../components/FilterBar'
+import { exportToExcel } from '../lib/exportUtils'
+import { Icons } from '../components/Icons'
 interface HistEntry {
   data: string
   entrada: number
@@ -44,23 +46,31 @@ export default function Historico() {
 
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }} id="historico-view">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-        <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
-          📈 Histórico & Comparativos
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+        <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
+          Histórico & Ranking (30 dias)
         </h2>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <FilterBar filters={[
             {
               key: 'cliente',
-              label: 'Buscar Cliente',
+              label: 'Cliente',
               value: clienteFiltro,
               onChange: setClienteFiltro,
               options: [
-                { value: 'todos', label: 'Todos os Clientes' },
+                { value: 'todos', label: 'Todos' },
                 ...ranking.map(r => ({ value: r.cliente, label: r.cliente }))
               ]
             }
           ]} />
+          <button
+            type="button"
+            onClick={() => exportToExcel(ranking, 'ranking-30-dias.xlsx', 'Ranking')}
+            className="btn-export"
+          >
+            <Icons.Download className="w-3.5 h-3.5" />
+            <span>Excel</span>
+          </button>
         </div>
       </div>
 
@@ -189,7 +199,7 @@ export default function Historico() {
             🏆 Ranking de Clientes (Últimos 30 dias)
           </h3>
         </div>
-        <div className="overflow-auto" style={{ maxHeight: '400px' }}>
+        <div className="overflow-auto p-3 pt-2" style={{ maxHeight: '420px' }}>
           <table className="data-table">
             <thead>
               <tr>

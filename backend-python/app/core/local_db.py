@@ -20,9 +20,16 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_DB_PATH = os.path.join(
+import tempfile
+
+_REPO_DB_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
     "local_datalytics.db",
+)
+_DEFAULT_DB_PATH = (
+    os.path.join(tempfile.gettempdir(), "local_datalytics.db")
+    if os.getenv("VERCEL")
+    else _REPO_DB_PATH
 )
 
 

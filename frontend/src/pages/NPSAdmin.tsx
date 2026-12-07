@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../lib/supabase'
+import { Icons } from '../components/Icons'
 
 interface NPSComentario {
   nota: number
@@ -28,85 +29,88 @@ export default function NPSAdmin() {
       .finally(() => setLoading(false))
   }, [])
 
-  if (loading) return <div className="p-8 text-center text-sm" style={{ color: 'var(--color-text-muted)' }}>Carregando NPS...</div>
-  if (!data) return <div className="p-8 text-center text-sm text-red-500">Erro ao carregar dados NPS</div>
+  if (loading) return <div className="p-8 text-center text-xs" style={{ color: 'var(--color-text-muted)' }}>Carregando NPS...</div>
+  if (!data) return <div className="p-8 text-center text-xs text-red-500">Erro ao carregar dados NPS</div>
 
-  const npsColor = data.nps_score >= 75 ? 'var(--color-verde-sustentavel)' 
-                 : data.nps_score >= 50 ? 'var(--color-status-warning)' 
-                 : 'var(--color-status-danger)'
+  const npsColor =
+    data.nps_score >= 75 ? 'var(--color-status-ok)' :
+    data.nps_score >= 50 ? 'var(--color-status-warning)' :
+    'var(--color-status-danger)'
+
+  const pct = (n: number) => (data.total > 0 ? Math.round((n / data.total) * 100) : 0)
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-      <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
-        ⭐ Gestão de Satisfação (NPS)
+    <div className="space-y-5" style={{ animation: 'var(--animate-in)' }}>
+      <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
+        Satisfação Interna (NPS)
       </h2>
 
-      {/* Hero NPS Score */}
-      <div className="card-glass p-8 flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>
-            Score NPS (Últimos 30 dias)
-          </h3>
-          <p className="font-mono text-6xl font-bold" style={{ color: npsColor }}>
+      {/* Score + Distribution */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="card-glass p-5 flex flex-col justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
+            Score NPS (30d)
+          </span>
+          <p className="font-mono text-5xl font-extrabold my-2" style={{ color: npsColor }}>
             {data.nps_score}
           </p>
-          <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
-            Baseado em {data.total} avaliações
-          </p>
+          <span className="text-xs font-mono" style={{ color: 'var(--color-text-muted)' }}>
+            {data.total} respostas
+          </span>
         </div>
-        
-        {/* Breakdown */}
-        <div className="flex gap-4">
-          <div className="text-center p-4 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
-            <span className="text-2xl mb-2 block">😀</span>
-            <p className="font-mono text-xl font-bold" style={{ color: 'var(--color-status-ok)' }}>
-              {data.promotores}
-            </p>
-            <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>Promotores</p>
-          </div>
-          <div className="text-center p-4 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
-            <span className="text-2xl mb-2 block">😐</span>
-            <p className="font-mono text-xl font-bold" style={{ color: 'var(--color-status-warning)' }}>
-              {data.neutros}
-            </p>
-            <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>Neutros</p>
-          </div>
-          <div className="text-center p-4 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
-            <span className="text-2xl mb-2 block">☹️</span>
-            <p className="font-mono text-xl font-bold" style={{ color: 'var(--color-status-danger)' }}>
-              {data.detratores}
-            </p>
-            <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>Detratores</p>
-          </div>
-        </div>
+
+        <NPSTile label="Promotores (9–10)" count={data.promotores} pct={pct(data.promotores)} color="var(--color-status-ok)" />
+        <NPSTile label="Neutros (7–8)" count={data.neutros} pct={pct(data.neutros)} color="var(--color-status-warning)" />
+        <NPSTile label="Detratores (0–6)" count={data.detratores} pct={pct(data.detratores)} color="var(--color-status-danger)" />
       </div>
 
-      {/* Comentários Recentes */}
-      <div className="card-glass p-6">
-        <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-secondary)' }}>
-          💬 Últimos Comentários
-        </h3>
+      {/* Recent Feedback */}
+      <div className="card-glass p-5">
+        <div className="flex items-center gap-2 mb-3">
+          <Icons.Star className="w-4 h-4 text-[#1E6FB8]" />
+          <h3 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-secondary)' }}>
+            Feedbacks Recentes
+          </h3>
+        </div>
         {data.comentarios?.length === 0 ? (
-          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Nenhum comentário recebido ainda.</p>
+          <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Nenhum comentário registrado.</p>
         ) : (
-          <div className="space-y-3">
-            {data.comentarios?.map((c, i) => (
-              <div key={i} className="p-4 rounded-lg flex items-start gap-3" style={{ background: 'var(--color-surface-2)' }}>
-                <span className="text-xl">
-                  {c.nota >= 9 ? '😀' : c.nota >= 7 ? '😐' : '☹️'}
-                </span>
-                <div>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-primary)' }}>
-                    "{c.comentario}"
-                  </p>
-                  <p className="text-[10px] mt-2 font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                    {new Date(c.created_at).toLocaleString('pt-BR')} • Página: {c.pagina} • Nota: {c.nota}
-                  </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {data.comentarios?.map((c, i) => {
+              const badgeColor = c.nota >= 9 ? 'var(--color-status-ok)' : c.nota >= 7 ? 'var(--color-status-warning)' : 'var(--color-status-danger)'
+              return (
+                <div key={i} className="p-3.5 rounded-xl border flex items-start gap-3" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--border-subtle)' }}>
+                  <span className="px-2 py-1 rounded-lg font-mono text-xs font-extrabold shrink-0" style={{ background: `${badgeColor}18`, color: badgeColor }}>
+                    {c.nota}/10
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium leading-relaxed" style={{ color: 'var(--color-text-primary)' }}>
+                      {c.comentario}
+                    </p>
+                    <p className="text-[10px] mt-1 font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                      {new Date(c.created_at).toLocaleDateString('pt-BR')} · {c.pagina}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
+      </div>
+    </div>
+  )
+}
+
+function NPSTile({ label, count, pct, color }: { label: string; count: number; pct: number; color: string }) {
+  return (
+    <div className="card-glass p-5 flex flex-col justify-between">
+      <span className="text-xs font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{label}</span>
+      <div className="flex items-baseline justify-between my-3">
+        <span className="font-mono text-3xl font-extrabold" style={{ color }}>{count}</span>
+        <span className="font-mono text-xs font-bold" style={{ color: 'var(--color-text-muted)' }}>{pct}%</span>
+      </div>
+      <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}>
+        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color }} />
       </div>
     </div>
   )

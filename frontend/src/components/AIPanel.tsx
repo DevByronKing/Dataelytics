@@ -182,22 +182,20 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
         >
           {/* Header */}
           <div 
-            className="ai-chat-header flex justify-between items-center px-5 py-4 border-b shrink-0"
+            className="flex justify-between items-center px-4 py-3.5 shrink-0 text-white"
             style={{
-              background: 'linear-gradient(90deg, var(--color-surface-2), var(--color-surface-1))',
-              borderColor: 'var(--border-subtle)',
+              background: 'var(--brand-gradient-h)',
             }}
           >
-            <h2 className="text-base font-bold flex items-center gap-2" style={{ color: 'var(--color-elis-teal-light)' }}>
-              🤖 Copiloto IA
-              <span className="text-[9px] px-2 py-0.5 rounded-full font-semibold" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal-light)' }}>
-                BETA
+            <h2 className="text-sm font-bold flex items-center gap-2 text-white">
+              ✨ IA Copilot
+              <span className="text-[9px] px-2 py-0.5 rounded-full font-bold bg-white/20 text-white tracking-wider">
+                LIVE
               </span>
             </h2>
             <button 
               onClick={() => setIsOpen(false)}
-              className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-red-500/10 hover:text-red-400"
-              style={{ color: 'var(--color-text-muted)' }}
+              className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors bg-white/15 hover:bg-white/25 text-white text-xs"
             >
               ✕
             </button>
@@ -247,25 +245,25 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
           {/* FAQ / Quick Suggestions */}
           <div className="px-4 py-2 flex gap-2 overflow-x-auto hide-scrollbar shrink-0 border-t" style={{ borderColor: 'var(--border-subtle)', background: 'var(--color-surface-1)' }}>
             <button 
-              onClick={() => setInputValue('Onde vejo as Expedições atrasadas e como notifico a gestão?')}
-              className="whitespace-nowrap px-3 py-1.5 rounded-full text-[10px] font-medium transition-colors hover:bg-white/5" 
+              onClick={() => setInputValue('Quais expedições estão atrasadas hoje e qual a prioridade?')}
+              className="whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors hover:bg-white/5" 
               style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }}
             >
-              📍 Onde vejo Expedições?
+              Atrasos de hoje
             </button>
             <button 
-              onClick={() => setInputValue('O que significa Débito D-1 e como ele impacta a planta?')}
-              className="whitespace-nowrap px-3 py-1.5 rounded-full text-[10px] font-medium transition-colors hover:bg-white/5" 
+              onClick={() => setInputValue('Qual a eficiência da planta hoje comparada à meta de 94%?')}
+              className="whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors hover:bg-white/5" 
               style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }}
             >
-              📉 O que é Débito D-1?
+              Eficiência vs 94%
             </button>
             <button 
-              onClick={() => setInputValue('Como analisar os gráficos de Eficiência Máquinas (OEE)?')}
-              className="whitespace-nowrap px-3 py-1.5 rounded-full text-[10px] font-medium transition-colors hover:bg-white/5" 
+              onClick={() => setInputValue('Gere um resumo executivo rápido do turno para a diretoria.')}
+              className="whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors hover:bg-white/5" 
               style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }}
             >
-              ⚙️ OEE e Máquinas
+              Resumo Diretoria
             </button>
           </div>
 
@@ -288,7 +286,8 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
               <button
                 type="submit"
                 disabled={!inputValue.trim() || loading}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full bg-[#009B98] text-white hover:bg-[#00C9C5] disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-md"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-white disabled:opacity-40 disabled:cursor-not-allowed transition-transform hover:scale-105 shadow-md"
+                style={{ background: 'var(--brand-gradient-h)' }}
               >
                 <svg className="w-4 h-4 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
               </button>

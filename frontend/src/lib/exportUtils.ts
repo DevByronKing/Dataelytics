@@ -14,12 +14,13 @@ export const exportToPDF = (elementId: string, filename: string = 'relatorio.pdf
     return;
   }
 
+  const isLight = document.documentElement.classList.contains('light');
   const opt = {
-    margin:       0.5,
+    margin:       0.4,
     filename:     filename,
-    image:        { type: 'jpeg', quality: 0.98 },
-    html2canvas:  { scale: 2, useCORS: true, logging: false, backgroundColor: '#090E1A' },
-    jsPDF:        { unit: 'in', format: 'a4', orientation: 'landscape' }
+    image:        { type: 'jpeg' as const, quality: 0.98 },
+    html2canvas:  { scale: 2, useCORS: true, logging: false, backgroundColor: isLight ? '#EEF4FA' : '#090E1A' },
+    jsPDF:        { unit: 'in' as const, format: 'a4' as const, orientation: 'landscape' as const }
   };
 
   html2pdf().set(opt).from(element).save();

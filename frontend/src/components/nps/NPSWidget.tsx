@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { apiFetch } from '../../lib/supabase'
 import { useLocation } from 'react-router-dom'
+import { Icons } from '../Icons'
 
 const NPS_STORAGE_KEY = 'datalytics_nps_voted'
 
@@ -13,16 +14,13 @@ export default function NPSWidget() {
   const [selectedEmoji, setSelectedEmoji] = useState<'happy' | 'neutral' | 'sad' | null>(null)
   const location = useLocation()
 
-  // Don't show on TV mode
-  if (location.pathname === '/tv') return null
-
-  // Check localStorage — if already voted, never render again
   useEffect(() => {
     const stored = localStorage.getItem(NPS_STORAGE_KEY)
-    if (stored) {
-      setSubmitted(true)
-    }
+    if (stored) setSubmitted(true)
   }, [])
+
+  if (location.pathname === '/tv') return null
+  if (submitted && !thankYou) return null
 
   const submit = async (emoji: 'happy' | 'neutral' | 'sad') => {
     const nota = emoji === 'happy' ? 10 : emoji === 'neutral' ? 7 : 4
@@ -45,102 +43,97 @@ export default function NPSWidget() {
     setTimeout(() => {
       setShowCard(false)
       setThankYou(false)
-    }, 2500)
+    }, 2200)
   }
-
-  // Already voted — render nothing
-  if (submitted && !thankYou) return null
 
   return (
     <div className="relative">
-      {/* Star button in header — only shown if not yet voted */}
       {!submitted && !showCard && (
         <button
           onClick={() => setShowCard(true)}
           className="hdr-btn"
-          title="Avaliar este painel"
+          title="Avaliar painel"
         >
-          <span className="text-lg">⭐</span>
+          <Icons.Star className="w-4 h-4" />
         </button>
       )}
 
-      {/* Dropdown card positioned safely on mobile and desktop */}
       {showCard && (
         <div
-          className="fixed sm:absolute top-[72px] sm:top-full left-3 right-3 sm:left-auto sm:right-0 sm:mt-2 sm:w-72 rounded-xl p-5 z-50"
+          className="fixed sm:absolute top-[72px] sm:top-full left-3 right-3 sm:left-auto sm:right-0 sm:mt-2 sm:w-72 rounded-2xl p-4 z-50"
           style={{
-            background: 'var(--color-surface-2)',
-            border: '1px solid rgba(0,155,152,0.15)',
-            boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
+            background: 'var(--color-surface-1)',
+            border: '1px solid var(--glass-border)',
+            boxShadow: '0 20px 50px -12px rgba(16,42,90,0.35)',
             animation: 'var(--animate-in)',
           }}
         >
           {thankYou ? (
-            <div className="text-center py-3">
-              <p className="text-sm font-medium" style={{ color: 'var(--color-elis-teal-light)' }}>
-                ✅ Obrigado pelo feedback!
+            <div className="text-center py-2">
+              <p className="text-xs font-semibold" style={{ color: 'var(--color-status-ok)' }}>
+                Feedback registrado. Obrigado!
               </p>
             </div>
           ) : (
             <>
-              {/* Close */}
-              <button
-                onClick={() => setShowCard(false)}
-                className="absolute top-2 right-3 text-xs transition-colors hover:text-red-400"
-                style={{ color: 'var(--color-text-muted)' }}
-              >
-                ✕
-              </button>
+              <div className="flex items-center justify-between mb-3">
+                <p className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>
+                  Este painel ajudou hoje?
+                </p>
+                <button
+                  onClick={() => setShowCard(false)}
+                  className="text-xs transition-colors hover:text-red-500"
+                  style={{ color: 'var(--color-text-muted)' }}
+                >
+                  ✕
+                </button>
+              </div>
 
-              <p className="text-sm font-medium mb-1" style={{ color: 'var(--color-text-primary)' }}>
-                Este painel ajudou na sua decisão hoje?
-              </p>
-              <p className="text-[10px] mb-4" style={{ color: 'var(--color-text-muted)' }}>
-                Sua opinião nos ajuda a melhorar! 🚀
-              </p>
-
-              {/* Emoji buttons */}
-              <div className="flex justify-center gap-4 mb-3">
+              <div className="grid grid-cols-3 gap-2 mb-2">
                 {[
-                  { emoji: '😀', value: 'happy' as const, label: 'Sim!' },
-                  { emoji: '😐', value: 'neutral' as const, label: 'Neutro' },
-                  { emoji: '☹️', value: 'sad' as const, label: 'Não' },
-                ].map(opt => (
+                  { value: 'happy' as const, label: 'Sim (9–10)', color: 'var(--color-status-ok)' },
+                  { value: 'neutral' as const, label: 'Parcial (7–8)', color: 'var(--color-status-warning)' },
+                  { value: 'sad' as const, label: 'Não (0–6)', color: 'var(--color-status-danger)' },
+                ].map(item => (
                   <button
-                    key={opt.value}
+                    key={item.value}
                     onClick={() => {
-                      setSelectedEmoji(opt.value)
-                      if (showComment) {
-                        submit(opt.value)
-                      } else {
-                        setShowComment(true)
-                      }
+                      setSelectedEmoji(item.value)
+                      setShowComment(true)
                     }}
-                    className={`flex flex-col items-center gap-1 p-2 rounded-lg transition-all hover:scale-110 hover:bg-white/5 ${selectedEmoji === opt.value ? 'ring-2 ring-[var(--color-elis-teal)] scale-110' : ''}`}
+                    className="py-2 px-1.5 rounded-xl text-[11px] font-bold transition-all border"
+                    style={{
+                      background: selectedEmoji === item.value ? `${item.color}18` : 'var(--color-surface-2)',
+                      borderColor: selectedEmoji === item.value ? item.color : 'var(--border-subtle)',
+                      color: selectedEmoji === item.value ? item.color : 'var(--color-text-secondary)',
+                    }}
                   >
-                    <span className="text-3xl">{opt.emoji}</span>
-                    <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>{opt.label}</span>
+                    {item.label}
                   </button>
                 ))}
               </div>
 
-              {/* Optional comment + submit */}
               {showComment && selectedEmoji && (
-                <div style={{ animation: 'var(--animate-in)' }}>
-                  <textarea
+                <div className="space-y-2 mt-2" style={{ animation: 'var(--animate-in)' }}>
+                  <input
+                    type="text"
+                    placeholder="Comentário rápido (opcional)"
                     value={comment}
                     onChange={e => setComment(e.target.value)}
-                    placeholder="Sugestão? (opcional)"
-                    rows={2}
-                    className="w-full text-xs p-2 rounded-lg border-none outline-none resize-none mb-2"
-                    style={{ background: 'var(--color-surface-3)', color: 'var(--color-text-primary)' }}
+                    onKeyDown={e => e.key === 'Enter' && submit(selectedEmoji)}
+                    className="w-full px-3 py-1.5 rounded-lg text-xs outline-none"
+                    style={{
+                      background: 'var(--color-surface-2)',
+                      color: 'var(--color-text-primary)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                    autoFocus
                   />
                   <button
                     onClick={() => submit(selectedEmoji)}
-                    className="w-full py-2 rounded-lg text-xs font-bold text-white transition-all hover:opacity-90"
-                    style={{ background: 'var(--color-elis-teal)' }}
+                    className="myelis-btn-primary w-full py-1.5 text-xs"
                   >
-                    Enviar Avaliação
+                    Enviar avaliação
                   </button>
                 </div>
               )}
@@ -151,4 +144,3 @@ export default function NPSWidget() {
     </div>
   )
 }
-

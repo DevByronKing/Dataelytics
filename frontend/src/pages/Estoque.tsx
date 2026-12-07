@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useEstoque, type EstoqueItem } from '../hooks/useData'
 import FilterBar, { FilterConfig } from '../components/FilterBar'
+import { exportToExcel } from '../lib/exportUtils'
+import { Icons } from '../components/Icons'
 
 const CATEGORIAS: Record<string, { label: string; icon: string }> = {
   materia_prima:   { label: 'Matéria-Prima',   icon: '🧵' },
@@ -95,20 +97,26 @@ export default function Estoque() {
 
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }} id="estoque-view">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
-        <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Estoque</h2>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
-            Matérias-primas, insumos e produtos acabados da planta
-          </p>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>Estoque & Insumos</h2>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => exportToExcel(filteredItens, 'estoque-datalytics.xlsx', 'Estoque')}
+            className="btn-export"
+          >
+            <Icons.Download className="w-3.5 h-3.5" />
+            <span>Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={abrirNovo}
+            className="myelis-btn-primary inline-flex items-center gap-1.5 !py-2 !px-3.5 !text-xs"
+          >
+            <Icons.Plus className="w-3.5 h-3.5" />
+            <span>Novo Item</span>
+          </button>
         </div>
-        <button
-          onClick={abrirNovo}
-          className="px-4 py-2 rounded-lg text-sm font-semibold text-white transition-all hover:opacity-90"
-          style={{ background: 'var(--color-elis-teal)', boxShadow: '0 4px 10px rgba(0,155,152,0.3)' }}
-        >
-          + Novo Item
-        </button>
       </div>
 
       {/* KPIs */}
@@ -127,7 +135,7 @@ export default function Estoque() {
           </h3>
           <FilterBar filters={filterConfigs} />
         </div>
-        <div className="overflow-auto" style={{ maxHeight: '55vh' }}>
+        <div className="overflow-auto p-3 pt-2" style={{ maxHeight: '55vh' }}>
           <table className="data-table">
             <thead>
               <tr>

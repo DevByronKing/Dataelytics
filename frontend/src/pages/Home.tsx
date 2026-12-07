@@ -1,92 +1,219 @@
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth, canAccess } from '../contexts/AuthContext'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useExpedicao, useProducao } from '../hooks/useData'
+import { CNN_PLANTS } from '../data/plants'
+import { Icons } from '../components/Icons'
 import type { TKey } from '../i18n/translations'
 
-const QUICK = [
-  { path: '/dashboard', icon: '📊' },
-  { path: '/expedicao', icon: '🚚' },
-  { path: '/producao', icon: '🏭' },
-  { path: '/historico', icon: '📈' },
-  { path: '/rastreabilidade', icon: '📡' },
-  { path: '/iot', icon: '⚙️' },
+const QUICK: { path: string; Icon: React.FC<{ className?: string }> }[] = [
+  { path: '/historico',       Icon: Icons.Trend },
+  { path: '/estoque',         Icon: Icons.Box },
+  { path: '/rastreabilidade', Icon: Icons.Radio },
+  { path: '/logistica',       Icon: Icons.Route },
+  { path: '/iot',             Icon: Icons.Cpu },
+  { path: '/nps',             Icon: Icons.Star },
 ]
 
 export default function Home() {
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
+  const { stats } = useExpedicao()
+  const { resumo } = useProducao()
 
-  const pillars: { icon: string; title: TKey; desc: TKey }[] = [
-    { icon: '👁️', title: 'home.p1.title', desc: 'home.p1.desc' },
-    { icon: '⚡', title: 'home.p2.title', desc: 'home.p2.desc' },
-    { icon: '🤖', title: 'home.p3.title', desc: 'home.p3.desc' },
+  const [plantId, setPlantId] = useState(() => localStorage.getItem('datalytics_active_plant') || 'ananindeua')
+  useEffect(() => {
+    const sync = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail
+      if (detail) setPlantId(detail)
+    }
+    window.addEventListener('plant-change', sync)
+    return () => window.removeEventListener('plant-change', sync)
+  }, [])
+
+  const plant = CNN_PLANTS.find(p => p.id === plantId) ?? CNN_PLANTS[0]
+  const quick = QUICK.filter(q => canAccess(user?.perfil, q.path))
+  const slaPct = stats.total > 0 ? Math.round(((stats.total - stats.atrasados) / stats.total) * 100) : 100
+
+  const copy = {
+    pt: {
+      unit: 'Unidade ativa',
+      eff: 'Eficiência Hoje',
+      sla: 'SLA no Prazo',
+      done: 'Expedidos',
+      vol: 'Saída Hoje',
+      c1Badge: `${stats.atrasados} em atraso · ${stats.no_prazo + stats.concluidos} regulares`,
+      c2Badge: `SLA ${slaPct}% · Meta ≥ 94%`,
+      c3Badge: `${(resumo.entrada_total / 1000).toFixed(1)}t entrada → ${(resumo.saida_total / 1000).toFixed(1)}t saída`,
+    },
+    en: {
+      unit: 'Active plant',
+      eff: 'Efficiency Today',
+      sla: 'On-Time SLA',
+      done: 'Shipped',
+      vol: 'Outflow Today',
+      c1Badge: `${stats.atrasados} delayed · ${stats.no_prazo + stats.concluidos} on track`,
+      c2Badge: `SLA ${slaPct}% · Target ≥ 94%`,
+      c3Badge: `${(resumo.entrada_total / 1000).toFixed(1)}t in → ${(resumo.saida_total / 1000).toFixed(1)}t out`,
+    },
+    fr: {
+      unit: 'Usine active',
+      eff: "Efficacité aujourd'hui",
+      sla: 'SLA à temps',
+      done: 'Expédiés',
+      vol: "Sortie aujourd'hui",
+      c1Badge: `${stats.atrasados} en retard · ${stats.no_prazo + stats.concluidos} conformes`,
+      c2Badge: `SLA ${slaPct}% · Objectif ≥ 94%`,
+      c3Badge: `${(resumo.entrada_total / 1000).toFixed(1)}t entrée → ${(resumo.saida_total / 1000).toFixed(1)}t sortie`,
+    },
+  }[lang]
+
+  const cards: {
+    path: string
+    Icon: React.FC<{ className?: string }>
+    title: TKey
+    desc: TKey
+    metric: string
+    ok: boolean
+  }[] = [
+    {
+      path: '/expedicao',
+      Icon: Icons.Truck,
+      title: 'home.p1.title',
+      desc: 'home.p1.desc',
+      metric: copy.c1Badge,
+      ok: stats.atrasados === 0,
+    },
+    {
+      path: '/dashboard',
+      Icon: Icons.Clipboard,
+      title: 'home.p2.title',
+      desc: 'home.p2.desc',
+      metric: copy.c2Badge,
+      ok: slaPct >= 90,
+    },
+    {
+      path: '/producao',
+      Icon: Icons.Factory,
+      title: 'home.p3.title',
+      desc: 'home.p3.desc',
+      metric: copy.c3Badge,
+      ok: resumo.eficiencia >= 94,
+    },
   ]
 
-  const quick = QUICK.filter(q => canAccess(user?.perfil, q.path))
-
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-8" style={{ animation: 'var(--animate-zoom-in)' }}>
-      {/* Hero */}
-      <section className="home-hero">
-        <div className="relative z-10 max-w-3xl">
-          <p className="text-sm font-medium opacity-80 mb-2">
-            {t('home.hello')}{user?.nome ? `, ${user.nome.split(' ')[0]}` : ''} 👋
-          </p>
-          <h1 className="text-3xl md:text-5xl font-light tracking-tight mb-2">{t('home.welcome')}</h1>
-          <p className="text-sm md:text-base opacity-90 mb-8">{t('home.welcomeSub')}</p>
+    <div className="w-full max-w-6xl mx-auto space-y-6" style={{ animation: 'var(--animate-in)' }}>
+      {/* MyElis Compact Data Hero */}
+      <section className="home-hero !p-6 sm:!p-8 md:!p-10">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="max-w-xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/25 mb-3">
+              <Icons.Building className="w-3.5 h-3.5" />
+              <span>{copy.unit}: <strong>{plant.name} ({plant.uf})</strong> · Regional CNN</span>
+            </div>
+            <h1 className="text-2xl sm:text-4xl font-light tracking-tight mb-1.5">{t('home.welcome')}</h1>
+            <p className="text-xs sm:text-sm text-white/85 mb-6">{t('home.welcomeSub')}</p>
 
-          <p className="text-lg md:text-2xl font-semibold leading-snug mb-8">
-            {t('home.headline1')}<br />
-            <span className="text-cyan-100">{t('home.headline2')}</span>
-          </p>
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+              {canAccess(user?.perfil, '/dashboard') && (
+                <button
+                  onClick={() => navigate('/dashboard')}
+                  className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl text-sm font-bold bg-white transition-all hover:scale-[1.02] shadow-md flex items-center gap-2"
+                  style={{ color: 'var(--brand-navy)' }}
+                >
+                  {t('home.ctaPanel')}
+                  <Icons.ArrowUpRight className="w-4 h-4" />
+                </button>
+              )}
+              <a
+                href="/tv"
+                className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:bg-white/20 flex items-center gap-2 no-underline"
+                style={{ background: 'rgba(255,255,255,.13)', border: '1px solid rgba(255,255,255,.3)' }}
+              >
+                <Icons.Tv className="w-4 h-4" />
+                {t('home.ctaTV')}
+              </a>
+            </div>
+          </div>
 
-          <div className="flex flex-col sm:flex-row flex-wrap gap-3">
-            <button
-              onClick={() => navigate('/dashboard')}
-              className="w-full sm:w-auto justify-center px-6 py-3 rounded-xl font-bold bg-white transition-all hover:scale-105 shadow-lg flex items-center gap-2"
-              style={{ color: 'var(--brand-navy)' }}
-            >
-              {t('home.ctaPanel')}
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" /></svg>
-            </button>
-            <a
-              href="/tv"
-              className="w-full sm:w-auto justify-center px-6 py-3 rounded-xl font-bold text-white transition-all hover:bg-white/25 flex items-center gap-2 no-underline"
-              style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.35)' }}
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-              {t('home.ctaTV')}
-            </a>
+          {/* Live Pulse Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5 lg:w-[340px] shrink-0">
+            <HeroMetric label={copy.eff} value={`${resumo.eficiencia.toFixed(1)}%`} warn={resumo.eficiencia > 0 && resumo.eficiencia < 94} />
+            <HeroMetric label={copy.sla} value={`${slaPct}%`} warn={slaPct < 85} />
+            <HeroMetric label={copy.done} value={`${stats.concluidos}/${stats.total}`} />
+            <HeroMetric label={copy.vol} value={`${(resumo.saida_total / 1000).toFixed(1)}t`} />
           </div>
         </div>
       </section>
 
-      {/* 3 pillars */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {pillars.map(p => (
-          <div key={p.title} className="home-card">
-            <div className="home-card-icon">{p.icon}</div>
-            <h3 className="text-xl font-bold mb-2" style={{ color: 'var(--color-text-primary)' }}>{t(p.title)}</h3>
-            <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>{t(p.desc)}</p>
-          </div>
-        ))}
+      {/* 3 MyElis Signature Cards (clickable, data-backed) */}
+      <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {cards.map(c => {
+          const allowed = canAccess(user?.perfil, c.path)
+          return (
+            <button
+              key={c.path}
+              type="button"
+              onClick={() => allowed && navigate(c.path)}
+              className={`home-card text-center flex flex-col items-center ${allowed ? 'cursor-pointer' : 'opacity-70 cursor-default'}`}
+            >
+              <div className="home-card-icon text-white">
+                <c.Icon className="w-7 h-7" />
+              </div>
+              <h3 className="text-lg font-bold mb-1.5" style={{ color: 'var(--color-text-primary)' }}>
+                {t(c.title)}
+              </h3>
+              <p className="text-xs leading-relaxed mb-4 max-w-[26ch]" style={{ color: 'var(--color-text-secondary)' }}>
+                {t(c.desc)}
+              </p>
+              <span
+                className="mt-auto px-3 py-1 rounded-full text-[11px] font-mono font-semibold"
+                style={{
+                  background: c.ok ? 'rgba(16,185,129,0.10)' : 'rgba(245,158,11,0.12)',
+                  color: c.ok ? 'var(--color-status-ok)' : 'var(--color-status-warning)',
+                }}
+              >
+                {c.metric}
+              </span>
+            </button>
+          )
+        })}
       </section>
 
-      {/* Quick access */}
+      {/* Compact Module Strip */}
       {quick.length > 0 && (
         <section>
-          <h4 className="text-xs font-bold uppercase tracking-widest mb-3" style={{ color: 'var(--color-text-muted)' }}>{t('home.quick')}</h4>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            {quick.map(q => (
-              <button key={q.path} onClick={() => navigate(q.path)} className="home-quick">
-                <span className="text-xl">{q.icon}</span>
-                <span className="truncate">{t(`nav.${q.path}` as TKey)}</span>
+          <h4 className="text-[11px] font-bold uppercase tracking-widest mb-2.5" style={{ color: 'var(--color-text-muted)' }}>
+            {t('home.quick')}
+          </h4>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            {quick.map(({ path, Icon }) => (
+              <button key={path} onClick={() => navigate(path)} className="home-quick !py-2.5 !px-2.5" title={t(`nav.${path}` as TKey)}>
+                <span className="kpi-icon-box !w-7 !h-7"><Icon className="w-3.5 h-3.5" /></span>
+                <span className="truncate text-[11px]">{t(`nav.${path}` as TKey)}</span>
               </button>
             ))}
           </div>
         </section>
       )}
+    </div>
+  )
+}
+
+function HeroMetric({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
+  return (
+    <div
+      className="rounded-xl px-3.5 py-2.5 backdrop-blur-md border"
+      style={{
+        background: warn ? 'rgba(239,68,68,0.22)' : 'rgba(255,255,255,0.13)',
+        borderColor: warn ? 'rgba(254,202,202,0.45)' : 'rgba(255,255,255,0.22)',
+      }}
+    >
+      <p className="text-[10px] uppercase tracking-wider text-white/75 font-semibold truncate">{label}</p>
+      <p className="text-xl font-mono font-extrabold text-white mt-0.5">{value}</p>
     </div>
   )
 }

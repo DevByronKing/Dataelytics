@@ -4,3 +4,7 @@ backend/node_modules
 .github
 supabase
 *.sql
+backend/.wwebjs_auth
+backend/.wwebjs_cache
+frontend/node_modules
+*.db

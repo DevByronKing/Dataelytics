@@ -109,7 +109,7 @@ function KgBar({ value, total, color }: { value: number; total: number; color: s
   const pct = total > 0 ? Math.min(100, (value / total) * 100) : 0
   return (
     <div className="flex items-center gap-2 mt-1">
-      <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
+      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}>
         <div
           className="h-full rounded-full transition-all duration-700"
           style={{ width: `${pct}%`, background: color, boxShadow: `0 0 6px ${color}88` }}
@@ -183,14 +183,9 @@ export default function Rastreabilidade() {
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
-            Rastreabilidade RFID da Planta
-          </h2>
-          <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-            Pipeline em tempo real — visão do enxoval por setor
-          </p>
-        </div>
+        <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
+          Rastreabilidade RFID
+        </h2>
         <div className="flex flex-wrap items-center gap-3">
           <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
           
@@ -454,21 +449,17 @@ export default function Rastreabilidade() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto p-3 pt-2">
+          <table className="data-table">
             <thead>
-              <tr className="border-b border-white/5">
-                <th className="text-left p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                  Cliente / Contrato
-                </th>
+              <tr>
+                <th>Cliente / Contrato</th>
                 {STAGES.map(s => (
-                  <th key={s.key} className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: s.color }}>
-                    {s.icon} {s.label}
+                  <th key={s.key} className="text-center">
+                    {s.label}
                   </th>
                 ))}
-                <th className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                  Progresso (Meta)
-                </th>
+                <th className="text-center">Progresso (Meta)</th>
               </tr>
             </thead>
             <tbody>
@@ -506,7 +497,7 @@ export default function Rastreabilidade() {
                     <td className="p-4">
                       <div className="flex flex-col items-center gap-2 min-w-[120px]">
                         {/* Barra geral */}
-                        <div className="w-full h-3 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                        <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}>
                           <div
                             className="h-full rounded-full transition-all duration-700"
                             style={{
@@ -535,18 +526,6 @@ export default function Rastreabilidade() {
           </table>
         </div>
       </div>}
-
-      {/* Nota de integração */}
-      <div className="card-glass p-4 flex items-start gap-3 border-l-4" style={{ borderLeftColor: 'var(--color-elis-teal)' }}>
-        <span className="text-lg mt-0.5">📡</span>
-        <div>
-          <p className="text-xs font-bold" style={{ color: 'var(--color-elis-teal)' }}>Integração RFID Pendente</p>
-          <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-            Os dados exibidos são simulados para demonstração. A integração real será feita via API com o sistema RFID da planta,
-            consumindo eventos de leitura de cada leitor posicionado na entrada/saída de cada setor (Recepção, Lavagem, Secagem, Calandria, Estoque).
-          </p>
-        </div>
-      </div>
 
       {selectedClient && (
         <ClientModal clienteNome={selectedClient} onClose={() => setSelectedClient(null)} />

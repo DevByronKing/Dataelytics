@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CNN_PLANTS } from '../data/plants'
 import { useLanguage } from '../i18n/LanguageContext'
+import { Icons } from './Icons'
 
 const PLANT_KEY = 'datalytics_active_plant'
 
@@ -60,7 +61,7 @@ export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean
         title={`${labels.unit}: ${current.name} (${current.uf})`}
       >
         <span className="flex items-center gap-1.5 min-w-0">
-          <span>🏭</span>
+          <Icons.Building className="w-3.5 h-3.5 shrink-0 opacity-90" />
           <span className="truncate max-w-[130px] sm:max-w-[165px]">{current.name}</span>
           <span className="text-[10px] opacity-80 font-mono">({current.uf})</span>
         </span>

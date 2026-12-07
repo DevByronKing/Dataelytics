@@ -34,11 +34,8 @@ export default function Logistica() {
 
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
-        <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Controle Logístico</h2>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Supervisão da frota e entregas (Ambiente de Demonstração)</p>
-        </div>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4">
+        <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>Logística & Frota</h2>
         <div className="flex flex-wrap items-center gap-4">
           <select
             className="text-xs px-3 py-1.5 rounded-lg outline-none"
@@ -130,9 +127,12 @@ export default function Logistica() {
             </ul>
           </div>
           
-          <div className="mt-auto p-4 rounded-lg border border-dashed border-white/20 text-center" style={{ background: 'rgba(0,155,152,0.05)' }}>
-            <span className="text-2xl mb-2 block">🗺️</span>
-            <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>Integração de Mapa Inteligente em Desenvolvimento</p>
+          <div className="mt-auto p-4 rounded-xl border" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--border-subtle)' }}>
+            <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--color-text-muted)' }}>Eficiência de Frota</p>
+            <div className="flex items-baseline justify-between">
+              <span className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>Ocupação média dos veículos</span>
+              <span className="font-mono text-base font-extrabold" style={{ color: 'var(--brand-blue)' }}>91,4%</span>
+            </div>
           </div>
 
         </div>
@@ -158,7 +158,6 @@ function LogisticaKPICard({ title, value, icon, accent, onClick }: { title: stri
       <div>
         <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{title}</p>
         <p className="text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>{value}</p>
-        {onClick && <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>Clique para detalhes</span>}
       </div>
       <div className="text-3xl opacity-80" style={{ filter: accent ? `drop-shadow(0 0 10px ${accent}40)` : '' }}>{icon}</div>
     </div>

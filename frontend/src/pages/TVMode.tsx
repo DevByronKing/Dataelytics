@@ -12,7 +12,7 @@ export default function TVMode() {
   const { resumo } = useProducao(selectedDate)
   const [activePanel, setActivePanel] = useState<'expedicao' | 'producao'>('expedicao')
   const [time, setTime] = useState(new Date())
-  const [isLight, setIsLight] = useState(() => localStorage.getItem('theme') === 'light')
+  const [isLight, setIsLight] = useState(() => localStorage.getItem('theme') !== 'dark')
   const [selectedClientForModal, setSelectedClientForModal] = useState<string | null>(null)
 
   // Ensure theme is applied on mount
@@ -45,19 +45,19 @@ export default function TVMode() {
 
   return (
     <div className="min-h-screen flex flex-col w-full overflow-x-hidden" style={{ background: 'var(--color-surface-0)', color: 'var(--color-text-primary)' }}>
-      {/* Premium Responsive Header */}
-      <div className="px-4 sm:px-8 py-3.5 sm:py-5 flex flex-col md:flex-row items-center justify-between gap-4 border-b shrink-0" style={{ borderColor: 'var(--border-subtle)', background: 'var(--color-surface-1)' }}>
+      {/* Premium Responsive Header (MyElis Gradient) */}
+      <div className="app-header px-4 sm:px-8 py-3.5 sm:py-4 flex flex-col md:flex-row items-center justify-between gap-4 shrink-0 text-white">
         <div className="flex items-center justify-between w-full md:w-auto gap-4">
-          <div className="flex items-center gap-3 sm:gap-5">
-            <div className="w-12 h-12 sm:w-16 sm:h-16 flex items-center justify-center shrink-0">
-              <img src={elisLogo} alt="Elis Logo" className="w-full h-full object-contain drop-shadow-[0_0_15px_rgba(0,155,152,0.5)]" />
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-2xl bg-white p-2 flex items-center justify-center shrink-0 shadow-lg">
+              <img src={elisLogo} alt="Elis Logo" className="w-full h-full object-contain" />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
+              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight text-white">
                 Datalytics Elis
               </h1>
-              <p className="text-xs sm:text-sm md:text-base mt-0.5 tracking-wide uppercase font-semibold" style={{ color: 'var(--color-elis-teal)' }}>
-                Live Operations Control
+              <p className="text-xs sm:text-sm mt-0.5 tracking-wider uppercase font-semibold text-cyan-100">
+                Modo TV · Chão de Fábrica
               </p>
             </div>
           </div>
@@ -92,36 +92,30 @@ export default function TVMode() {
           />
 
           <div className="flex flex-col text-center md:text-right">
-            <span className="text-xs sm:text-sm font-medium" style={{ color: 'var(--color-text-muted)' }}>
+            <span className="text-xs sm:text-sm font-medium text-white/80">
               {time.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
             </span>
             <div className="flex items-center justify-center md:justify-end gap-2 mt-0.5">
-              <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ background: 'var(--color-status-danger)', boxShadow: '0 0 10px rgba(239,68,68,0.8)' }} />
-              <span className="font-mono text-xl sm:text-3xl md:text-4xl font-bold tracking-wider" style={{ color: 'var(--color-text-primary)' }}>
+              <span className="w-2.5 h-2.5 rounded-full animate-pulse bg-emerald-400" />
+              <span className="font-mono text-xl sm:text-3xl md:text-4xl font-bold tracking-wider text-white">
                 {time.toLocaleTimeString('pt-BR')}
               </span>
             </div>
           </div>
           
-          <div className="hidden md:flex items-center gap-3 border-l pl-4 sm:pl-6" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="hidden md:flex items-center gap-2.5 border-l border-white/20 pl-4 sm:pl-6">
             <button 
               onClick={() => setIsLight(!isLight)}
-              className="w-10 h-10 lg:w-12 lg:h-12 rounded-full flex items-center justify-center transition-transform hover:scale-110 shadow-sm"
-              style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }}
+              className="hdr-btn !w-10 !h-10"
               title={isLight ? 'Ativar Modo Escuro' : 'Ativar Modo Claro'}
             >
-              <span className="text-lg lg:text-2xl">{isLight ? '🌙' : '☀️'}</span>
+              <span className="text-base">{isLight ? '🌙' : '☀️'}</span>
             </button>
             <button 
               onClick={() => navigate('/')}
-              className="px-4 py-2.5 lg:px-5 lg:py-3 rounded-xl text-sm lg:text-base font-bold transition-all hover:scale-105"
-              style={{ 
-                background: 'rgba(239, 68, 68, 0.1)', 
-                border: '1px solid rgba(239, 68, 68, 0.3)', 
-                color: 'var(--color-status-danger)' 
-              }}
+              className="px-4 py-2 rounded-xl text-sm font-bold transition-all hover:bg-white/25 text-white border border-white/30 bg-white/15"
             >
-              ✖ Sair
+              Sair
             </button>
           </div>
         </div>
