@@ -13,9 +13,6 @@ export default function NPSWidget() {
   const [selectedEmoji, setSelectedEmoji] = useState<'happy' | 'neutral' | 'sad' | null>(null)
   const location = useLocation()
 
-  // Don't show on TV mode
-  if (location.pathname === '/tv') return null
-
   // Check localStorage — if already voted, never render again
   useEffect(() => {
     const stored = localStorage.getItem(NPS_STORAGE_KEY)
@@ -23,6 +20,9 @@ export default function NPSWidget() {
       setSubmitted(true)
     }
   }, [])
+
+  // Don't show on TV mode
+  if (location.pathname === '/tv') return null
 
   const submit = async (emoji: 'happy' | 'neutral' | 'sad') => {
     const nota = emoji === 'happy' ? 10 : emoji === 'neutral' ? 7 : 4

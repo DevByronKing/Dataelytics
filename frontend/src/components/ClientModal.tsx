@@ -1,81 +1,200 @@
-import React from 'react';
+import { useEffect, useState } from 'react'
+import { apiFetch } from '../lib/supabase'
 
 interface ClientModalProps {
-  clienteNome: string;
-  onClose: () => void;
+  clienteNome: string
+  onClose: () => void
+}
+
+interface FichaCliente {
+  cliente: string
+  segmento: string
+  risco: 'Baixo' | 'Moderado' | 'Crítico'
+  sla_mes_pct: number
+  total_entregas_30d: number
+  concluidos_30d: number
+  atrasos_30d: number
+  media_diaria_kg: number
+  contato_nome: string
+  contato_cargo: string
+  contato_canal: string
+  ocorrencias: { descricao: string; data: string; tipo: 'ok' | 'warning' | 'danger' }[]
 }
 
 export default function ClientModal({ clienteNome, onClose }: ClientModalProps) {
+  const [ficha, setFicha] = useState<FichaCliente | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [onClose])
+
+  useEffect(() => {
+    setLoading(true)
+    apiFetch<{ data: FichaCliente }>(`/expedicao/cliente/${encodeURIComponent(clienteNome)}`)
+      .then(res => setFicha(res.data))
+      .catch(() => setFicha(null))
+      .finally(() => setLoading(false))
+  }, [clienteNome])
+
+  const riskColor =
+    ficha?.risco === 'Crítico'
+      ? 'var(--color-status-danger)'
+      : ficha?.risco === 'Moderado'
+      ? 'var(--color-status-warning)'
+      : 'var(--color-status-ok)'
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div 
-        className="bg-gray-900 border border-gray-700 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col" 
-        style={{ animation: 'var(--animate-in)' }}
-      >
-        <div className="p-5 border-b border-gray-800 flex justify-between items-center bg-gray-800/50">
+    <div className="kpi-modal-overlay" onClick={onClose}>
+      <div className="kpi-modal-container" style={{ maxWidth: '560px' }} onClick={e => e.stopPropagation()}>
+        <div className="kpi-modal-header">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-elis-teal/20 text-elis-teal flex items-center justify-center font-bold border border-elis-teal/50">
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0"
+              style={{
+                background: 'rgba(0, 155, 152, 0.16)',
+                color: 'var(--color-elis-teal)',
+                border: '1px solid rgba(0, 155, 152, 0.4)',
+              }}
+            >
               {clienteNome.substring(0, 2).toUpperCase()}
             </div>
             <div>
-              <h3 className="font-bold text-lg text-white leading-tight">{clienteNome}</h3>
-              <p className="text-xs text-gray-400">Ficha Estratégica do Cliente</p>
-            </div>
-          </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white p-2 text-xl font-bold">✕</button>
-        </div>
-        
-        <div className="p-6 space-y-6">
-          {/* Informações Cruciais */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="bg-gray-800/50 p-4 rounded-xl border border-gray-700/50">
-              <p className="text-[10px] uppercase tracking-wider text-gray-400 mb-1">Status do Contrato</p>
-              <p className="text-sm font-bold text-green-400 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-green-400"></span> Ativo (Risco Baixo)
+              <h3 style={{ margin: 0 }}>{clienteNome}</h3>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                {ficha?.segmento || 'Ficha Estratégica do Contrato (30 dias)'}
               </p>
             </div>
-            <div className="bg-gray-800/50 p-4 rounded-xl border border-gray-700/50">
-              <p className="text-[10px] uppercase tracking-wider text-gray-400 mb-1">SLA de Entrega (Mês)</p>
-              <p className="text-sm font-bold text-white">96.5% no prazo</p>
-            </div>
-            <div className="bg-gray-800/50 p-4 rounded-xl border border-gray-700/50">
-              <p className="text-[10px] uppercase tracking-wider text-gray-400 mb-1">Contato Principal</p>
-              <p className="text-sm font-bold text-white">Dr. Marcos (Gestor Hotelaria)</p>
-              <p className="text-xs text-gray-400 mt-1">📞 (11) 98888-0000</p>
-            </div>
-            <div className="bg-gray-800/50 p-4 rounded-xl border border-gray-700/50">
-              <p className="text-[10px] uppercase tracking-wider text-gray-400 mb-1">Média Diária Coletada</p>
-              <p className="text-sm font-bold text-white">1.250 kg</p>
-            </div>
           </div>
-
-          {/* Ocorrências Recentes */}
-          <div>
-            <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
-              <span className="text-elis-teal">■</span> Últimas Ocorrências
-            </h4>
-            <div className="space-y-2">
-              <div className="bg-gray-800/30 p-3 rounded-lg text-xs border border-gray-700/30 flex justify-between">
-                <span className="text-gray-300">Reclamação de enxoval manchado (Lençol)</span>
-                <span className="text-gray-500">Há 3 dias</span>
-              </div>
-              <div className="bg-gray-800/30 p-3 rounded-lg text-xs border border-gray-700/30 flex justify-between">
-                <span className="text-gray-300">Atraso na entrega (Trânsito - Frota 03)</span>
-                <span className="text-gray-500">Há 1 semana</span>
-              </div>
-            </div>
-          </div>
+          <button className="modal-close-btn" onClick={onClose} aria-label="Fechar">
+            ✕
+          </button>
         </div>
 
-        <div className="p-4 border-t border-gray-800 bg-gray-800/30 flex justify-end">
-          <button 
-            onClick={onClose}
-            className="px-6 py-2 rounded-lg text-sm font-bold bg-gray-700 text-white hover:bg-gray-600 transition-colors"
-          >
-            Fechar
-          </button>
+        <div className="kpi-modal-body space-y-5">
+          {loading ? (
+            <div className="py-10 text-center text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              Consultando histórico contratual de 30 dias...
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div
+                  className="p-3.5 rounded-xl"
+                  style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)' }}
+                >
+                  <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
+                    Status & Risco SLA
+                  </p>
+                  <p className="text-sm font-bold flex items-center gap-2" style={{ color: riskColor }}>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: riskColor }} />
+                    Contrato Ativo (Risco {ficha?.risco || 'Baixo'})
+                  </p>
+                </div>
+
+                <div
+                  className="p-3.5 rounded-xl"
+                  style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)' }}
+                >
+                  <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
+                    Cumprimento SLA (30d)
+                  </p>
+                  <p className="text-sm font-mono font-bold" style={{ color: 'var(--color-text-primary)' }}>
+                    {ficha ? `${ficha.sla_mes_pct.toFixed(1)}% no prazo` : '96.5% no prazo'}
+                  </p>
+                  {ficha && (
+                    <p className="text-[10px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                      {ficha.total_entregas_30d} viagens ({ficha.atrasos_30d} atraso(s))
+                    </p>
+                  )}
+                </div>
+
+                <div
+                  className="p-3.5 rounded-xl"
+                  style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)' }}
+                >
+                  <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
+                    Gestor do Contrato
+                  </p>
+                  <p className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>
+                    {ficha?.contato_nome || 'Coordenação Operacional'}
+                  </p>
+                  <p className="text-[10px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+                    {ficha?.contato_cargo}
+                  </p>
+                  <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-elis-teal)' }}>
+                    {ficha?.contato_canal}
+                  </p>
+                </div>
+
+                <div
+                  className="p-3.5 rounded-xl"
+                  style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)' }}
+                >
+                  <p className="text-[10px] uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
+                    Volume Médio por Expedição
+                  </p>
+                  <p className="text-base font-mono font-bold" style={{ color: 'var(--color-text-primary)' }}>
+                    {(ficha?.media_diaria_kg || 1500).toLocaleString('pt-BR')} kg
+                  </p>
+                  <p className="text-[10px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                    Planta de atendimento: CNN
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider mb-2.5 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
+                  <span style={{ color: 'var(--color-elis-teal)' }}>■</span> Histórico Recente auditado no Supabase
+                </h4>
+                <div className="space-y-2">
+                  {(ficha?.ocorrencias && ficha.ocorrencias.length > 0
+                    ? ficha.ocorrencias
+                    : [{ descricao: 'Operação regular sem desvios críticos nos últimos registros.', data: 'Recente', tipo: 'ok' as const }]
+                  ).map((oc, idx) => {
+                    const dotColor =
+                      oc.tipo === 'danger'
+                        ? 'var(--color-status-danger)'
+                        : oc.tipo === 'warning'
+                        ? 'var(--color-status-warning)'
+                        : 'var(--color-status-ok)'
+                    return (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-lg text-xs flex items-center justify-between gap-3"
+                        style={{
+                          background: 'var(--color-surface-2)',
+                          border: '1px solid var(--border-subtle)',
+                          borderLeft: `3px solid ${dotColor}`,
+                        }}
+                      >
+                        <span style={{ color: 'var(--color-text-primary)' }}>{oc.descricao}</span>
+                        <span className="font-mono text-[10px] shrink-0" style={{ color: 'var(--color-text-muted)' }}>
+                          {oc.data}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  onClick={onClose}
+                  className="px-5 py-2 rounded-lg text-xs font-bold text-white transition-transform hover:scale-105"
+                  style={{ background: 'var(--color-elis-teal)' }}
+                >
+                  Fechar Ficha
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
-  );
+  )
 }

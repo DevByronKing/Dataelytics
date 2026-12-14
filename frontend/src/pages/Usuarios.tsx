@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { API_BASE } from '../lib/supabase'
 
@@ -21,14 +21,17 @@ interface Solicitacao {
   created_at: string
 }
 
+import { useToast } from '../contexts/ToastContext'
+
 const PERFIL_CONFIG: Record<string, { label: string; color: string; icon: string; desc: string }> = {
-  gestor:     { label: 'Gestor',     color: '#009B98', icon: '👑', desc: 'Acesso total ao sistema' },
-  expedidor:  { label: 'Expedidor',  color: '#3B82F6', icon: '🚚', desc: 'Expedição, Produção, TV e Copiloto IA' },
-  comum:      { label: 'Comum',      color: '#6B7280', icon: '👤', desc: 'NPS e Modo TV apenas' },
+  gestor:     { label: 'Gestor',     color: '#009B98', icon: '👑', desc: 'Acesso executivo completo + Governança' },
+  expedidor:  { label: 'Expedidor',  color: '#3B82F6', icon: '🚚', desc: 'Expedição, Produção, RFID, Estoque, TV e IA' },
+  comum:      { label: 'Comum',      color: '#6B7280', icon: '👤', desc: 'NPS e Modo TV Fábrica' },
 }
 
 export default function Usuarios() {
   const { token, user: loggedUser } = useAuth()
+  const toast = useToast()
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [solicitacoes, setSolicitacoes] = useState<Solicitacao[]>([])
   const [loading, setLoading] = useState(true)
@@ -52,18 +55,22 @@ export default function Usuarios() {
     Authorization: `Bearer ${token}`,
   }
 
-  const fetchData = () => {
+  const fetchData = useCallback(() => {
     setLoading(true)
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    }
     Promise.all([
-      fetch(`${API_BASE}/auth/usuarios`, { headers }).then(r => r.json()),
-      fetch(`${API_BASE}/auth/solicitacoes`, { headers }).then(r => r.json())
+      fetch(`${API_BASE}/auth/usuarios`, { headers: authHeaders }).then(r => r.json()),
+      fetch(`${API_BASE}/auth/solicitacoes`, { headers: authHeaders }).then(r => r.json())
     ]).then(([resUsr, resSol]) => {
       setUsuarios(resUsr.data || [])
       setSolicitacoes(resSol.data || [])
     }).catch(() => {}).finally(() => setLoading(false))
-  }
+  }, [token])
 
-  useEffect(() => { fetchData() }, [])
+  useEffect(() => { fetchData() }, [fetchData])
 
   // ─── USER ACTIONS ───
   const openNewUser = () => {
@@ -101,7 +108,7 @@ export default function Usuarios() {
       }
       setSuccess(isEditing ? `Usuário "${form.nome}" atualizado!` : `Usuário "${form.nome}" criado com sucesso!`)
       fetchData()
-      setTimeout(() => { setUserModal(false); setSuccess('') }, 1500)
+      setTimeout(() => { setUserModal(false); setSuccess('') }, 1200)
     } catch (err: any) {
       setError(err.message || 'Erro de conexão.')
     } finally {
@@ -114,11 +121,15 @@ export default function Usuarios() {
     setSaving(true)
     try {
       const res = await fetch(`${API_BASE}/auth/usuarios/${deleteModal.id}`, { method: 'DELETE', headers })
-      if (!res.ok) throw new Error('Erro ao excluir usuário')
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'Erro ao excluir usuário' }))
+        throw new Error(err.detail || 'Erro ao excluir usuário')
+      }
+      toast.success('Usuário removido', `${deleteModal.nome} foi removido do sistema.`)
       fetchData()
       setDeleteModal(null)
     } catch (err: any) {
-      alert(err.message)
+      toast.error('Não foi possível excluir', err.message)
     } finally {
       setSaving(false)
     }
@@ -137,11 +148,15 @@ export default function Usuarios() {
         body: JSON.stringify({ mensagem_resposta: feedbackMessage }) 
       })
       if (!res.ok) throw new Error('Erro ao processar solicitação')
+      toast.success(
+        feedbackModal.type === 'aprovar' ? 'Acesso aprovado!' : 'Solicitação rejeitada',
+        `Solicitação de ${feedbackModal.nome} atualizada.`
+      )
       fetchData()
       setFeedbackModal(null)
       setFeedbackMessage('')
     } catch (err: any) {
-      alert(err.message)
+      toast.error('Falha ao processar solicitação', err.message)
     } finally {
       setSaving(false)
     }

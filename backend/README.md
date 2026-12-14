@@ -1,24 +1,19 @@
-# Backend de Notificações - Datalytics Elis
+# Ponte Auxiliar Local de WhatsApp (Opcional) — Dataelytics Elis
 
-Este é o serviço Node.js responsável por automatizar os envios do WhatsApp usando o motor do Puppeteer (navegador invisível).
+> **Nota de Arquitetura:** O backend oficial de produção do Dataelytics Elis é o **`backend-python/` (FastAPI + Supabase + Central Omnichannel Cloud-Safe)**, que funciona 100% na Vercel sem precisar deste serviço Node.js.
+>
+> Utilize esta pasta **apenas** se desejar conectar uma sessão local do WhatsApp Web via Puppeteer (`WHATSAPP_LOCAL_BRIDGE_URL=http://localhost:3005/api/notify` no `.env` do `backend-python`).
 
-## Como rodar o servidor:
+## Como rodar opcionalmente em ambiente local
 
-1. Abra um terminal novo e entre nesta pasta (`backend`).
-2. Instale as dependências (se ainda não tiver feito):
+1. Instale as dependências:
    ```bash
+   cd backend
    npm install
    ```
-3. Rode o servidor:
+2. Inicie a ponte do WhatsApp (porta `3005`):
    ```bash
-   node server.js
+   npm start
    ```
-4. **IMPORTANTE:** O terminal vai gerar um QR Code gigante. Abra o seu WhatsApp no celular, vá em "Aparelhos Conectados" e escaneie o código.
-5. Quando o terminal mostrar `✅ API do WhatsApp conectada`, o backend está pronto!
-
-## Testando no Frontend
-Volte para o navegador onde o painel Datalytics Elis (React) está rodando. Clique no botão verde de **"Notificar Gestão"** no Dashboard. 
-
-O painel fará um disparo silencioso em background e o seu WhatsApp (conectado no terminal) irá mandar a mensagem automaticamente!
-
-*Nota: No arquivo `Dashboard.tsx`, linha ~75, existe um número de telefone chumbado (`11999999999`). Lembre-se de mudar para o número real do destinatário se quiser testar a mensagem.*
+3. Escaneie o QR Code exibido no terminal com um número dedicado de testes.
+4. Por segurança, o cliente utiliza `NoAuth()` e `.gitignore` bloqueia `.wwebjs_auth/` e `.wwebjs_cache/` para que cookies ou sessões nunca sejam versionados.

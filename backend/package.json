@@ -2,10 +2,12 @@
   "name": "cnn-dashboard-backend",
   "version": "1.0.0",
   "description": "Backend para o Dashboard Inteligente CNN TEAM",
-  "main": "src/server.js",
+  "main": "server.js",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "start": "node server.js",
+    "start:whatsapp": "node server.js",
+    "start:legacy-api": "node src/server.js",
+    "dev": "nodemon server.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.3.1",

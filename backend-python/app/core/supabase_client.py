@@ -12,7 +12,9 @@ _lock = threading.Lock()
 
 def init_supabase() -> Client:
     """Initialize the Supabase client (thread-safe singleton).
-    
+
+    Prefers SUPABASE_SERVICE_ROLE_KEY on the trusted FastAPI backend (allowing
+    strict RLS against public/anon clients) and falls back to SUPABASE_ANON_KEY.
     SSL verification is enabled by default. Set DISABLE_SSL_VERIFY=true
     in .env ONLY for development behind corporate proxies.
     """
@@ -23,12 +25,11 @@ def init_supabase() -> Client:
             return _supabase
 
         url = os.getenv("SUPABASE_URL")
-        # Prefer ANON key (respects RLS) over SERVICE_ROLE (bypasses RLS)
-        key = os.getenv("SUPABASE_ANON_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+        key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_ANON_KEY")
 
         if not url or not key:
             raise ValueError(
-                "SUPABASE_URL e SUPABASE_ANON_KEY são obrigatórios no .env"
+                "SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY (ou SUPABASE_ANON_KEY) são obrigatórios no .env"
             )
 
         # Conditional SSL bypass — ONLY when explicitly requested

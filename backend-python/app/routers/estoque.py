@@ -1,18 +1,19 @@
 """Sprint 03 – Estoque routes"""
 import logging
-from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.models import EstoqueCreate, EstoqueUpdate, EstoqueMovimentacao
 from app.core.supabase_client import get_supabase
+from app.core.timezone import now_iso
+from app.routers.auth import require_operacional
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _status_estoque(quantidade: float, estoque_minimo: float) -> str:
+def status_estoque(quantidade: float, estoque_minimo: float) -> str:
     """Semáforo de estoque: ok / baixo / critico."""
     if quantidade <= 0 or (estoque_minimo > 0 and quantidade <= estoque_minimo * 0.5):
         return "critico"
@@ -29,7 +30,7 @@ async def listar_estoque():
     itens = resp.data or []
 
     for item in itens:
-        item["status"] = _status_estoque(
+        item["status"] = status_estoque(
             float(item.get("quantidade", 0) or 0),
             float(item.get("estoque_minimo", 0) or 0),
         )
@@ -54,10 +55,10 @@ async def resumo_estoque():
         minimo = float(item.get("estoque_minimo", 0) or 0)
         valor_total += qtd * float(item.get("valor_unitario", 0) or 0)
 
-        status = _status_estoque(qtd, minimo)
-        if status == "critico":
+        st = status_estoque(qtd, minimo)
+        if st == "critico":
             criticos += 1
-        elif status == "baixo":
+        elif st == "baixo":
             baixos += 1
 
     return {
@@ -88,7 +89,7 @@ async def listar_movimentacoes(id: UUID):
 
 
 @router.post("/")
-async def criar_item(body: EstoqueCreate):
+async def criar_item(body: EstoqueCreate, user: dict = Depends(require_operacional)):
     """Cadastrar novo item de estoque."""
     sb = get_supabase()
     payload = {**body.model_dump()}
@@ -105,17 +106,21 @@ async def criar_item(body: EstoqueCreate):
                 "tipo": "ajuste",
                 "quantidade": item["quantidade"],
                 "observacao": "Cadastro inicial do item",
-                "usuario": "sistema",
+                "usuario": user.get("email", "sistema"),
             }
         ).execute()
     except Exception as e:
         logger.error("Falha ao registrar movimentação inicial: %s", e)
 
+    item["status"] = status_estoque(
+        float(item.get("quantidade", 0) or 0),
+        float(item.get("estoque_minimo", 0) or 0),
+    )
     return {"success": True, "data": item}
 
 
 @router.put("/{id}")
-async def atualizar_item(id: UUID, body: EstoqueUpdate):
+async def atualizar_item(id: UUID, body: EstoqueUpdate, user: dict = Depends(require_operacional)):
     """Atualizar dados de um item de estoque."""
     sb = get_supabase()
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -123,7 +128,7 @@ async def atualizar_item(id: UUID, body: EstoqueUpdate):
     if not updates:
         raise HTTPException(400, "Nenhum campo para atualizar")
 
-    updates["updated_at"] = datetime.now().isoformat()
+    updates["updated_at"] = now_iso()
     resp = sb.table("estoque").update(updates).eq("id", str(id)).execute()
 
     if not resp.data:
@@ -133,30 +138,44 @@ async def atualizar_item(id: UUID, body: EstoqueUpdate):
 
 
 @router.post("/{id}/movimentacao")
-async def movimentar_item(id: UUID, body: EstoqueMovimentacao):
-    """Registrar entrada/saída/ajuste e atualizar a quantidade em estoque."""
+async def movimentar_item(id: UUID, body: EstoqueMovimentacao, user: dict = Depends(require_operacional)):
+    """Registrar entrada/saída/ajuste de inventário e atualizar saldo."""
     sb = get_supabase()
 
     check = sb.table("estoque").select("*").eq("id", str(id)).execute()
     if not check.data:
         raise HTTPException(404, "Item de estoque não encontrado")
 
+    if body.tipo in ("entrada", "saida") and body.quantidade <= 0:
+        raise HTTPException(400, "Quantidade deve ser maior que zero para entradas e saídas")
+
     item = check.data[0]
     qtd_atual = float(item.get("quantidade", 0) or 0)
-    delta = body.quantidade if body.tipo == "entrada" else -body.quantidade
-    nova_qtd = max(0, qtd_atual + delta)
 
-    updates = {"quantidade": nova_qtd, "updated_at": datetime.now().isoformat()}
+    if body.tipo == "entrada":
+        nova_qtd = qtd_atual + body.quantidade
+    elif body.tipo == "saida":
+        nova_qtd = max(0.0, qtd_atual - body.quantidade)
+    else:
+        # Ajuste de inventário define o saldo auditado exato
+        nova_qtd = max(0.0, body.quantidade)
+
+    updates = {"quantidade": nova_qtd, "updated_at": now_iso()}
     resp = sb.table("estoque").update(updates).eq("id", str(id)).execute()
 
     try:
+        obs_padrao = (
+            f"Ajuste de saldo ({qtd_atual:g} → {nova_qtd:g})"
+            if body.tipo == "ajuste" and not body.observacao
+            else body.observacao
+        )
         sb.table("estoque_movimentacoes").insert(
             {
                 "estoque_id": str(id),
                 "tipo": body.tipo,
                 "quantidade": body.quantidade,
-                "observacao": body.observacao,
-                "usuario": body.usuario,
+                "observacao": obs_padrao,
+                "usuario": body.usuario or user.get("email", "operador"),
             }
         ).execute()
     except Exception as e:
@@ -166,7 +185,7 @@ async def movimentar_item(id: UUID, body: EstoqueMovimentacao):
 
 
 @router.delete("/{id}")
-async def deletar_item(id: UUID):
+async def deletar_item(id: UUID, user: dict = Depends(require_operacional)):
     """Deletar item de estoque (movimentações são removidas em cascata)."""
     sb = get_supabase()
 

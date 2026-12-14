@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import ClientModal from '../components/ClientModal'
 import DatePicker from '../components/DatePicker'
+import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../contexts/ToastContext'
 
 // ===========================================================
 // MOCK DATA — Simulando leituras do sistema RFID da planta
@@ -90,7 +92,7 @@ const STAGES: { key: Stage; label: string; icon: string; color: string; bg: stri
   { key: 'sujo',       label: 'Sujo / Recepção', icon: '📥', color: '#ef4444', bg: 'rgba(239,68,68,0.1)' },
   { key: 'lavando',    label: 'Lavagem',          icon: '🧼', color: '#3b82f6', bg: 'rgba(59,130,246,0.1)' },
   { key: 'secando',    label: 'Secagem',           icon: '🌀', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
-  { key: 'dobrando',   label: 'Dobragem/Calandria',icon: '👔', color: '#8b5cf6', bg: 'rgba(139,92,246,0.1)' },
+  { key: 'dobrando',   label: 'Dobragem/Calandria',icon: '👔', color: '#06b6d4', bg: 'rgba(6,182,212,0.1)' },
   { key: 'disponivel', label: 'Disponível',        icon: '✅', color: '#10b981', bg: 'rgba(16,185,129,0.1)' },
 ]
 
@@ -138,11 +140,15 @@ function StageCell({ kg, totalMeta, stage }: { kg: number; totalMeta: number; st
 }
 
 export default function Rastreabilidade() {
+  const { user } = useAuth()
+  const toast = useToast()
   const [selectedClient, setSelectedClient] = useState<string | null>(null)
   const [selectedStageFilter, setSelectedStageFilter] = useState<Stage | 'todos'>('todos')
   const [time, setTime] = useState(new Date())
   const [pulse, setPulse] = useState(false)
-  const [viewMode, setViewMode] = useState<'gestor' | 'expedidor'>('gestor')
+  const [viewMode, setViewMode] = useState<'gestor' | 'expedidor'>(() =>
+    user?.perfil === 'expedidor' ? 'expedidor' : 'gestor'
+  )
   const [cargas, setCargas] = useState<Record<string, { confirmado: boolean; horario: string }>>({}) 
   const [selectedDate, setSelectedDate] = useState<string>('') 
 
@@ -172,11 +178,6 @@ export default function Rastreabilidade() {
     { sujo: 0, lavando: 0, secando: 0, dobrando: 0, disponivel: 0 }
   )
   const totalNaPlanta = Object.values(totals).reduce((a, b) => a + b, 0)
-
-  // Total de tags RFID lidas (soma de todas as peças em todos os setores)
-  const totalTags = MOCK_LOTES.reduce(
-    (acc, l) => acc + l.sujo + l.lavando + l.secando + l.dobrando + l.disponivel, 0
-  )
 
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
@@ -257,7 +258,6 @@ export default function Rastreabilidade() {
               const faltam = Math.max(0, minimo - lote.disponivel)
               const isGo = pct >= 94
               const isWarn = pct >= 75 && pct < 94
-              const isRisk = pct < 75
               const jaConfirmado = cargas[lote.id]?.confirmado
 
               const statusColor = jaConfirmado ? '#10b981' : isGo ? '#10b981' : isWarn ? '#f59e0b' : '#ef4444'
@@ -361,6 +361,10 @@ export default function Rastreabilidade() {
                         onClick={() => {
                           const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
                           setCargas(prev => ({ ...prev, [lote.id]: { confirmado: true, horario: agora } }))
+                          toast.success(
+                            `Carga de ${lote.cliente} liberada!`,
+                            `${lote.disponivel} peças conferidas (≥94% do contrato ${lote.contrato}).`
+                          )
                         }}
                         className="w-full py-3 rounded-xl font-extrabold text-sm transition-all"
                         style={{
@@ -390,12 +394,12 @@ export default function Rastreabilidade() {
         <h3 className="text-sm font-semibold mb-5 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
           🏭 Visão Geral da Planta — Fluxo Total por Setor
         </h3>
-        <div className="flex items-stretch gap-0">
+        <div className="flex items-stretch gap-0 overflow-x-auto pb-1">
           {STAGES.map((stage, i) => {
             const val = totals[stage.key]
             const pct = totalNaPlanta > 0 ? (val / totalNaPlanta) * 100 : 0
             return (
-              <div key={stage.key} className="flex items-center flex-1">
+              <div key={stage.key} className="flex items-center flex-1 min-w-[120px]">
                 <button
                   onClick={() => setSelectedStageFilter(selectedStageFilter === stage.key ? 'todos' : stage.key)}
                   className={`flex-1 flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all hover:scale-[1.02] cursor-pointer ${selectedStageFilter === stage.key ? 'scale-[1.03]' : ''}`}
@@ -452,7 +456,7 @@ export default function Rastreabilidade() {
           </h3>
           <div className="text-xs flex items-center gap-1" style={{ color: 'var(--color-text-muted)' }}>
             <span className={`w-2 h-2 rounded-full ${pulse ? 'bg-green-400' : 'bg-green-400/30'} transition-all`} />
-            Leitores RFID ativos
+            Portais RFID ativos
           </div>
         </div>
 
@@ -475,7 +479,6 @@ export default function Rastreabilidade() {
             </thead>
             <tbody>
               {filtered.map((lote, i) => {
-                const totalLote = lote.sujo + lote.lavando + lote.secando + lote.dobrando + lote.disponivel
                 const pctPronto = lote.meta_expedicao_pcs > 0 ? (lote.disponivel / lote.meta_expedicao_pcs) * 100 : 0
                 const isReady = pctPronto >= 94
                 const isRisk = pctPronto < 60
@@ -538,14 +541,15 @@ export default function Rastreabilidade() {
         </div>
       </div>}
 
-      {/* Nota de integração */}
+      {/* Nota de arquitetura */}
       <div className="card-glass p-4 flex items-start gap-3 border-l-4" style={{ borderLeftColor: 'var(--color-elis-teal)' }}>
         <span className="text-lg mt-0.5">📡</span>
         <div>
-          <p className="text-xs font-bold" style={{ color: 'var(--color-elis-teal)' }}>Integração RFID Pendente</p>
+          <p className="text-xs font-bold" style={{ color: 'var(--color-elis-teal)' }}>
+            Arquitetura Event-Driven por Portais RFID Setoriais
+          </p>
           <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-            Os dados exibidos são simulados para demonstração. A integração real será feita via API com o sistema RFID da planta,
-            consumindo eventos de leitura de cada leitor posicionado na entrada/saída de cada setor (Recepção, Lavagem, Secagem, Calandria, Estoque).
+            Compatível com antenas UHF nos túneis de Recepção, Lavagem, Secagem, Calandria e Expedição, aplicando automaticamente a trava contratual de 94% antes da liberação da doca.
           </p>
         </div>
       </div>

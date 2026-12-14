@@ -98,6 +98,35 @@ CREATE TABLE IF NOT EXISTS estoque_movimentacoes (
 );
 
 -- ============================================================
+-- 4d. TABELA: usuarios (Sprint 04 - Autenticação & RBAC)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS usuarios (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  senha_hash TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  perfil TEXT NOT NULL DEFAULT 'comum' CHECK (perfil IN ('gestor', 'expedidor', 'comum')),
+  ativo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ============================================================
+-- 4e. TABELA: solicitacoes_acesso (Workflow de Governança)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS solicitacoes_acesso (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  nome TEXT NOT NULL,
+  email TEXT NOT NULL,
+  senha_hash TEXT NOT NULL,
+  justificativa TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'aprovada', 'rejeitada')),
+  mensagem_resposta TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ============================================================
 -- 5. INDEXES para performance
 -- ============================================================
 CREATE INDEX IF NOT EXISTS idx_expedicao_data ON expedicao_diaria(data);
@@ -107,7 +136,7 @@ CREATE INDEX IF NOT EXISTS idx_producao_data ON producao_diaria(data);
 CREATE INDEX IF NOT EXISTS idx_producao_tipo ON producao_diaria(tipo);
 CREATE INDEX IF NOT EXISTS idx_nps_created ON historico_nps(created_at);
 
--- Fix #13: Missing indexes for alertas_log
+-- Alertas
 CREATE INDEX IF NOT EXISTS idx_alertas_created ON alertas_log(created_at);
 CREATE INDEX IF NOT EXISTS idx_alertas_lido ON alertas_log(lido) WHERE lido = FALSE;
 
@@ -116,6 +145,11 @@ CREATE INDEX IF NOT EXISTS idx_estoque_categoria ON estoque(categoria);
 CREATE INDEX IF NOT EXISTS idx_estoque_produto ON estoque(produto);
 CREATE INDEX IF NOT EXISTS idx_estoque_mov_estoque ON estoque_movimentacoes(estoque_id);
 CREATE INDEX IF NOT EXISTS idx_estoque_mov_created ON estoque_movimentacoes(created_at);
+
+-- Auth / Governança
+CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios(email);
+CREATE INDEX IF NOT EXISTS idx_solicitacoes_email ON solicitacoes_acesso(email);
+CREATE INDEX IF NOT EXISTS idx_solicitacoes_status ON solicitacoes_acesso(status);
 
 -- ============================================================
 -- 6. FUNÇÃO: updated_at automático
@@ -136,6 +170,16 @@ CREATE TRIGGER update_expedicao_updated_at
 DROP TRIGGER IF EXISTS update_estoque_updated_at ON estoque;
 CREATE TRIGGER update_estoque_updated_at
   BEFORE UPDATE ON estoque
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_usuarios_updated_at ON usuarios;
+CREATE TRIGGER update_usuarios_updated_at
+  BEFORE UPDATE ON usuarios
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+DROP TRIGGER IF EXISTS update_solicitacoes_updated_at ON solicitacoes_acesso;
+CREATE TRIGGER update_solicitacoes_updated_at
+  BEFORE UPDATE ON solicitacoes_acesso
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ============================================================
@@ -174,9 +218,6 @@ WHERE data = CURRENT_DATE;
 -- ============================================================
 -- 8. ENABLE REALTIME (execute APÓS criar as tabelas)
 -- ============================================================
--- Vá em: Database > Replication > Supabase Realtime
--- Habilite as tabelas: expedicao_diaria, producao_diaria, historico_nps, alertas_log
--- OU use este SQL:
 ALTER PUBLICATION supabase_realtime ADD TABLE expedicao_diaria;
 ALTER PUBLICATION supabase_realtime ADD TABLE producao_diaria;
 ALTER PUBLICATION supabase_realtime ADD TABLE historico_nps;
@@ -187,20 +228,15 @@ ALTER PUBLICATION supabase_realtime ADD TABLE estoque_movimentacoes;
 -- ============================================================
 -- 9. ROW LEVEL SECURITY (RLS)
 -- ============================================================
--- Habilita RLS nas tabelas
+-- Habilita RLS em todas as tabelas (incluindo auth)
 ALTER TABLE expedicao_diaria ENABLE ROW LEVEL SECURITY;
 ALTER TABLE producao_diaria ENABLE ROW LEVEL SECURITY;
 ALTER TABLE historico_nps ENABLE ROW LEVEL SECURITY;
 ALTER TABLE alertas_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE estoque ENABLE ROW LEVEL SECURITY;
 ALTER TABLE estoque_movimentacoes ENABLE ROW LEVEL SECURITY;
-
--- ============================================================
--- Fix #6: RLS mais restritiva
--- SELECT: aberto para anon (dashboard precisa ler)
--- INSERT/UPDATE/DELETE: requer autenticação
--- Para hackathon: anon pode tudo (descomente o bloco "hackathon" abaixo)
--- ============================================================
+ALTER TABLE usuarios ENABLE ROW LEVEL SECURITY;
+ALTER TABLE solicitacoes_acesso ENABLE ROW LEVEL SECURITY;
 
 -- Limpa policies antigas
 DROP POLICY IF EXISTS "allow_all_anon" ON expedicao_diaria;
@@ -212,25 +248,42 @@ DROP POLICY IF EXISTS "select_anon" ON expedicao_diaria;
 DROP POLICY IF EXISTS "select_anon" ON producao_diaria;
 DROP POLICY IF EXISTS "select_anon" ON historico_nps;
 DROP POLICY IF EXISTS "select_anon" ON alertas_log;
+DROP POLICY IF EXISTS "select_anon" ON estoque;
+DROP POLICY IF EXISTS "select_anon" ON estoque_movimentacoes;
 
 DROP POLICY IF EXISTS "mutate_authenticated" ON expedicao_diaria;
 DROP POLICY IF EXISTS "mutate_authenticated" ON producao_diaria;
 DROP POLICY IF EXISTS "mutate_authenticated" ON historico_nps;
 DROP POLICY IF EXISTS "mutate_authenticated" ON alertas_log;
-DROP POLICY IF EXISTS "select_anon" ON estoque;
-DROP POLICY IF EXISTS "select_anon" ON estoque_movimentacoes;
 DROP POLICY IF EXISTS "mutate_authenticated" ON estoque;
 DROP POLICY IF EXISTS "mutate_authenticated" ON estoque_movimentacoes;
 
--- SELECT: anon e authenticated podem ler
-CREATE POLICY "select_anon" ON expedicao_diaria FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "select_anon" ON producao_diaria FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "select_anon" ON historico_nps FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "select_anon" ON alertas_log FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "select_anon" ON estoque FOR SELECT TO anon, authenticated USING (true);
-CREATE POLICY "select_anon" ON estoque_movimentacoes FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "insert_anon" ON expedicao_diaria;
+DROP POLICY IF EXISTS "insert_anon" ON producao_diaria;
+DROP POLICY IF EXISTS "insert_anon" ON historico_nps;
+DROP POLICY IF EXISTS "insert_anon" ON alertas_log;
+DROP POLICY IF EXISTS "insert_anon" ON estoque;
+DROP POLICY IF EXISTS "insert_anon" ON estoque_movimentacoes;
 
--- INSERT/UPDATE/DELETE: apenas authenticated (backend com service_role bypassa RLS de qualquer forma)
+DROP POLICY IF EXISTS "update_anon" ON expedicao_diaria;
+DROP POLICY IF EXISTS "update_anon" ON producao_diaria;
+DROP POLICY IF EXISTS "update_anon" ON alertas_log;
+DROP POLICY IF EXISTS "update_anon" ON estoque;
+
+DROP POLICY IF EXISTS "delete_anon" ON expedicao_diaria;
+DROP POLICY IF EXISTS "delete_anon" ON estoque;
+DROP POLICY IF EXISTS "delete_anon" ON estoque_movimentacoes;
+
+-- O Backend FastAPI conecta utilizando SUPABASE_SERVICE_ROLE_KEY (bypass controlado de RLS,
+-- aplicando validação de token HMAC + RBAC na camada de aplicação).
+-- Tabelas `usuarios` e `solicitacoes_acesso` permanecem 100% fechadas para `anon`.
+CREATE POLICY "select_authenticated" ON expedicao_diaria FOR SELECT TO authenticated USING (true);
+CREATE POLICY "select_authenticated" ON producao_diaria FOR SELECT TO authenticated USING (true);
+CREATE POLICY "select_authenticated" ON historico_nps FOR SELECT TO authenticated USING (true);
+CREATE POLICY "select_authenticated" ON alertas_log FOR SELECT TO authenticated USING (true);
+CREATE POLICY "select_authenticated" ON estoque FOR SELECT TO authenticated USING (true);
+CREATE POLICY "select_authenticated" ON estoque_movimentacoes FOR SELECT TO authenticated USING (true);
+
 CREATE POLICY "mutate_authenticated" ON expedicao_diaria FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "mutate_authenticated" ON producao_diaria FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "mutate_authenticated" ON historico_nps FOR ALL TO authenticated USING (true) WITH CHECK (true);
@@ -238,27 +291,6 @@ CREATE POLICY "mutate_authenticated" ON alertas_log FOR ALL TO authenticated USI
 CREATE POLICY "mutate_authenticated" ON estoque FOR ALL TO authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "mutate_authenticated" ON estoque_movimentacoes FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
--- ============================================================
--- NOTA: O backend Python usa a ANON KEY ou SERVICE_ROLE_KEY.
--- Se usar SERVICE_ROLE_KEY, ela bypassa RLS automaticamente.
--- Se usar ANON_KEY, precisa também de policies INSERT para anon:
--- ============================================================
--- Descomente abaixo se o backend usar ANON KEY e precisar escrever:
-CREATE POLICY "insert_anon" ON expedicao_diaria FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "insert_anon" ON producao_diaria FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "insert_anon" ON historico_nps FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "insert_anon" ON alertas_log FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "insert_anon" ON estoque FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "insert_anon" ON estoque_movimentacoes FOR INSERT TO anon WITH CHECK (true);
-
-CREATE POLICY "update_anon" ON expedicao_diaria FOR UPDATE TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "update_anon" ON producao_diaria FOR UPDATE TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "update_anon" ON alertas_log FOR UPDATE TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "update_anon" ON estoque FOR UPDATE TO anon USING (true) WITH CHECK (true);
-
-CREATE POLICY "delete_anon" ON expedicao_diaria FOR DELETE TO anon USING (true);
-CREATE POLICY "delete_anon" ON estoque FOR DELETE TO anon USING (true);
-CREATE POLICY "delete_anon" ON estoque_movimentacoes FOR DELETE TO anon USING (true);
 
 -- ============================================================
 -- 10. DADOS MOCK MASIVOS para demo (+15 Toneladas Hospitais/Hoteis/Industria)

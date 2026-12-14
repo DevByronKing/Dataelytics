@@ -19,15 +19,22 @@ import Login from './pages/Login'
 import LoadingScreen from './components/LoadingScreen'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
+import { ToastProvider } from './contexts/ToastContext'
+import { OmnichannelProvider } from './components/NotificationPreviewModal'
 
 function AppContent() {
   const location = useLocation()
   const isTVMode = location.pathname === '/tv'
   const isLogin = location.pathname === '/login'
+  const isMotorista = location.pathname === '/motorista'
   const { isAuthenticated, user } = useAuth()
 
-  // Show AIPanel for gestores and expedidores (not on TV/Login)
-  const showAI = isAuthenticated && !isTVMode && !isLogin && (user?.perfil === 'gestor' || user?.perfil === 'expedidor')
+  const showAI =
+    isAuthenticated &&
+    !isTVMode &&
+    !isLogin &&
+    !isMotorista &&
+    (user?.perfil === 'gestor' || user?.perfil === 'expedidor')
 
   return (
     <>
@@ -42,7 +49,7 @@ function AppContent() {
             <TVMode />
           </ProtectedRoute>
         } />
-        
+
         {/* Protected routes inside Layout */}
         <Route element={<Layout />}>
           <Route path="/" element={
@@ -102,42 +109,48 @@ function AppContent() {
           } />
         </Route>
       </Routes>
-      
-      {/* AI Panel — only for gestores */}
+
       {showAI && <AIPanel />}
     </>
   )
 }
 
 export default function App() {
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return sessionStorage.getItem('elis_boot_shown') !== '1'
+  })
   const [fade, setFade] = useState(false)
 
   useEffect(() => {
-    const timer1 = setTimeout(() => {
-      setFade(true)
-    }, 2800)
-    
-    const timer2 = setTimeout(() => {
-      setLoading(false)
-    }, 3300)
+    if (!loading) return
+    sessionStorage.setItem('elis_boot_shown', '1')
+
+    const timer1 = setTimeout(() => setFade(true), 900)
+    const timer2 = setTimeout(() => setLoading(false), 1250)
 
     return () => {
       clearTimeout(timer1)
       clearTimeout(timer2)
     }
-  }, [])
+  }, [loading])
 
   return (
-    <AuthProvider>
-      {loading && (
-        <div 
-          className={`fixed inset-0 z-[9999] transition-opacity duration-500 pointer-events-none ${fade ? 'opacity-0' : 'opacity-100'}`}
-        >
-          <LoadingScreen />
-        </div>
-      )}
-      <AppContent />
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <OmnichannelProvider>
+          {loading && (
+            <div
+              className={`fixed inset-0 z-[9999] transition-opacity duration-300 pointer-events-none ${
+                fade ? 'opacity-0' : 'opacity-100'
+              }`}
+            >
+              <LoadingScreen />
+            </div>
+          )}
+          <AppContent />
+        </OmnichannelProvider>
+      </AuthProvider>
+    </ToastProvider>
   )
 }

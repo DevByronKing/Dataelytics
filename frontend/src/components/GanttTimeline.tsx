@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 
 // Interfaces para os dados
 interface RouteTask {
@@ -72,7 +72,7 @@ export default function GanttTimeline() {
       <div className="min-w-[800px] relative">
         {/* Header de Tempo (Eixo X) */}
         <div className="flex border-b pb-2 mb-2 ml-40" style={{ borderColor: 'var(--border-subtle)' }}>
-          {timeLabels.map((time, idx) => (
+          {timeLabels.map((time) => (
             <div key={time} className="flex-1 text-xs font-mono text-center" style={{ color: 'var(--color-text-muted)' }}>
               {time}
             </div>

@@ -40,7 +40,7 @@ export const PERFIL_ROUTES: Record<UserPerfil, string[]> = {
     '/estoque', '/rastreabilidade', '/logistica', '/iot', '/nps', '/tv', '/usuarios',
   ],
   expedidor: [
-    '/', '/expedicao', '/producao', '/tv',
+    '/', '/expedicao', '/producao', '/rastreabilidade', '/estoque', '/tv',
   ],
   comum: [
     '/', '/nps', '/tv',
@@ -54,6 +54,12 @@ export function canAccess(perfil: UserPerfil | undefined, path: string): boolean
 
 export function getDefaultRoute(_perfil: UserPerfil): string {
   return '/';
+}
+
+export function getPrimaryOperationalRoute(perfil?: UserPerfil): string {
+  if (perfil === 'gestor') return '/dashboard';
+  if (perfil === 'expedidor') return '/expedicao';
+  return '/tv';
 }
 
 // ─── Provider ───
@@ -73,13 +79,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setToken(savedToken);
         setUser(parsedUser);
 
-        // Validate token is still valid
         fetch(`${API_BASE}/auth/me`, {
           headers: { Authorization: `Bearer ${savedToken}` },
         })
           .then((res) => {
             if (!res.ok) {
-              // Token expired or invalid
               localStorage.removeItem('auth_token');
               localStorage.removeItem('auth_user');
               setToken(null);
@@ -87,7 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
           })
           .catch(() => {
-            // Network error — keep cached session
+            // Network oscillation — preserve cached session gracefully
           })
           .finally(() => setLoading(false));
       } catch {
@@ -119,8 +123,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('auth_token', data.token);
       localStorage.setItem('auth_user', JSON.stringify(data.user));
       return { success: true };
-    } catch (e) {
-      return { success: false, error: 'Servidor offline. Verifique o backend.' };
+    } catch {
+      return { success: false, error: 'Servidor indisponível no momento. Verifique a conexão.' };
     }
   }, []);
 

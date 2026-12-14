@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import DemoModal from '../components/DemoModal'
+import { useOmnichannel } from '../components/NotificationPreviewModal'
 
 export default function EficienciaOperacional() {
   const [machines, setMachines] = useState([
@@ -12,56 +13,92 @@ export default function EficienciaOperacional() {
   const [activeModal, setActiveModal] = useState<string | null>(null)
   const [statusFiltro, setStatusFiltro] = useState<string>('todas')
 
-  // Simulando atualização em tempo real
   useEffect(() => {
     const interval = setInterval(() => {
-      setMachines(prev => prev.map(m => {
-        if (m.state !== 'running') return m
-        return {
-          ...m,
-          temp: m.temp + (Math.random() * 2 - 1),
-          vibration: Math.max(0.1, m.vibration + (Math.random() * 0.4 - 0.2)),
-          power: Math.max(10, m.power + (Math.random() * 2 - 1)),
-          p: Math.min(100, Math.max(70, m.p + (Math.random() * 2 - 1))),
-          get oee() { return (this.a * this.p * this.q) / 10000 }
-        }
-      }
-      ))
-    }, 2000)
+      setMachines(prev =>
+        prev.map(m => {
+          if (m.state !== 'running') return m
+          const nextP = Math.min(100, Math.max(70, m.p + (Math.random() * 2 - 1)))
+          return {
+            ...m,
+            temp: m.temp + (Math.random() * 1.6 - 0.8),
+            vibration: Math.max(0.1, m.vibration + (Math.random() * 0.3 - 0.15)),
+            power: Math.max(10, m.power + (Math.random() * 1.4 - 0.7)),
+            p: nextP,
+            oee: (m.a * nextP * m.q) / 10000,
+          }
+        })
+      )
+    }, 2500)
     return () => clearInterval(interval)
   }, [])
 
+  const runningMachines = machines.filter(m => m.state === 'running')
+  const avgOee = runningMachines.reduce((acc, m) => acc + m.oee, 0) / (runningMachines.length || 1)
+
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-2">
         <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Eficiência Operacional (Máquinas)</h2>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>Análise OEE e impacto da carga diária no maquinário</p>
+          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+            Eficiência Operacional (OEE & Telemetria)
+          </h1>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+            Disponibilidade, performance e sobrecarga de maquinário da Planta CNN
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <select
-            className="text-xs px-3 py-1.5 rounded-lg outline-none"
-            style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }}
+            className="text-xs px-3 py-2 rounded-lg outline-none"
+            style={{
+              background: 'var(--color-surface-2)',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--color-text-primary)',
+            }}
             value={statusFiltro}
-            onChange={(e) => setStatusFiltro(e.target.value)}
+            onChange={e => setStatusFiltro(e.target.value)}
           >
             <option value="todas">Todas as Máquinas</option>
             <option value="running">🟢 Em Operação</option>
-            <option value="idle">🟡 Ociosas</option>
+            <option value="idle">🟡 Em Standby</option>
             <option value="maintenance">🔴 Em Manutenção</option>
           </select>
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}>
-            <span className="realtime-dot" /> Sensores Ativos
+          <div
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold"
+            style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}
+          >
+            <span className="realtime-dot" /> Telemetria Ativa
           </div>
         </div>
       </div>
 
       {/* Global Metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <IoTKPICard title="Máquinas Ativas" value={machines.filter(m => m.state === 'running').length} icon="🏭" onClick={() => setActiveModal('Detalhamento — Máquinas Ativas')} />
-        <IoTKPICard title="OEE Global" value={`${(machines.filter(m => m.state === 'running').reduce((acc, m) => acc + m.oee, 0) / machines.filter(m => m.state === 'running').length || 0).toFixed(1)}%`} icon="📈" onClick={() => setActiveModal('Detalhamento — OEE Médio')} />
-        <IoTKPICard title="Consumo (kWh)" value={`${machines.reduce((acc, m) => acc + m.power, 0).toFixed(1)}`} icon="⚡" onClick={() => setActiveModal('Detalhamento — Consumo Atual')} />
-        <IoTKPICard title="Sobrecarga D-1" value={`${machines.reduce((acc, m) => acc + (m.debitoImpact || 0), 0).toFixed(1)}h`} icon="⚠️" accent="var(--color-status-danger)" onClick={() => setActiveModal('Detalhamento — Sobrecarga')} />
+        <IoTKPICard
+          title="Máquinas Ativas"
+          value={`${runningMachines.length}/${machines.length}`}
+          icon="🏭"
+          onClick={() => setActiveModal('Detalhamento — Máquinas Ativas')}
+        />
+        <IoTKPICard
+          title="OEE Médio Ativo"
+          value={`${avgOee.toFixed(1)}%`}
+          icon="📈"
+          onClick={() => setActiveModal('Detalhamento — OEE Médio')}
+        />
+        <IoTKPICard
+          title="Demanda Elétrica (kW)"
+          value={machines.reduce((acc, m) => acc + m.power, 0).toFixed(1)}
+          icon="⚡"
+          onClick={() => setActiveModal('Detalhamento — Consumo Atual')}
+        />
+        <IoTKPICard
+          title="Sobrecarga D-1"
+          value={`${machines.reduce((acc, m) => acc + (m.debitoImpact || 0), 0).toFixed(1)}h`}
+          icon="⚠️"
+          accent="var(--color-status-danger)"
+          onClick={() => setActiveModal('Detalhamento — Sobrecarga')}
+        />
       </div>
 
       {/* Machines Grid */}
@@ -69,31 +106,48 @@ export default function EficienciaOperacional() {
         {machines
           .filter(m => statusFiltro === 'todas' || m.state === statusFiltro)
           .map(m => (
-          <MachineCard key={m.id} machine={m} />
-        ))}
+            <MachineCard key={m.id} machine={m} />
+          ))}
       </div>
 
-      {activeModal && (
-        <DemoModal title={activeModal} onClose={() => setActiveModal(null)} />
-      )}
+      {activeModal && <DemoModal title={activeModal} onClose={() => setActiveModal(null)} />}
     </div>
   )
 }
 
-function IoTKPICard({ title, value, icon, accent, onClick }: { title: string, value: string | number, icon: string, accent?: string, onClick?: () => void }) {
+function IoTKPICard({
+  title,
+  value,
+  icon,
+  accent,
+  onClick,
+}: {
+  title: string
+  value: string | number
+  icon: string
+  accent?: string
+  onClick?: () => void
+}) {
   return (
-    <div 
-      className="card-glass p-4 rounded-xl flex items-center justify-between kpi-card" 
+    <div
+      className="card-glass p-4 rounded-xl flex items-center justify-between kpi-card"
       onClick={onClick}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onClick?.()}
-      style={{ cursor: onClick ? 'pointer' : 'default' }}
+      onKeyDown={e => e.key === 'Enter' && onClick?.()}
     >
       <div>
-        <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>{title}</p>
-        <p className="text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>{value}</p>
-        {onClick && <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>Clique para detalhes</span>}
+        <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>
+          {title}
+        </p>
+        <p className="text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>
+          {value}
+        </p>
+        {onClick && (
+          <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
+            Clique para detalhes
+          </span>
+        )}
       </div>
       <div className="text-3xl opacity-80">{icon}</div>
     </div>
@@ -101,96 +155,126 @@ function IoTKPICard({ title, value, icon, accent, onClick }: { title: string, va
 }
 
 function MachineCard({ machine }: { machine: any }) {
+  const { dispatchAlert, sending } = useOmnichannel()
   const isRunning = machine.state === 'running'
   const isMaintenance = machine.state === 'maintenance'
-  
-  const statusColor = isRunning ? 'var(--color-status-ok)' : isMaintenance ? 'var(--color-status-danger)' : 'var(--color-status-warning)'
-  const statusText = isRunning ? 'Em Operação' : isMaintenance ? 'Manutenção' : 'Ociosa'
+
+  const statusColor = isRunning
+    ? 'var(--color-status-ok)'
+    : isMaintenance
+    ? 'var(--color-status-danger)'
+    : 'var(--color-status-warning)'
+  const statusText = isRunning ? 'Em Operação' : isMaintenance ? 'Manutenção' : 'Standby'
 
   return (
     <div className="card-glass p-5 rounded-xl flex flex-col justify-between" style={{ borderTop: `4px solid ${statusColor}` }}>
       <div className="flex justify-between items-start mb-4">
         <div>
-          <h3 className="font-bold text-lg" style={{ color: 'var(--color-text-primary)' }}>{machine.name}</h3>
-          <p className="text-xs font-mono mt-1" style={{ color: 'var(--color-text-muted)' }}>ID: {machine.id}</p>
+          <h3 className="font-bold text-lg m-0" style={{ color: 'var(--color-text-primary)' }}>
+            {machine.name}
+          </h3>
+          <p className="text-xs font-mono mt-1" style={{ color: 'var(--color-text-muted)' }}>
+            TAG: {machine.id}
+          </p>
         </div>
-        <div className="px-2 py-1 rounded text-xs font-bold uppercase tracking-wider" style={{ background: `${statusColor}22`, color: statusColor }}>
+        <div
+          className="px-2 py-1 rounded text-xs font-bold uppercase tracking-wider"
+          style={{ background: `${statusColor}22`, color: statusColor }}
+        >
           {statusText}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mt-2 mb-4">
-        <SensorValue label="OEE (Efic. Global)" value={`${machine.oee.toFixed(1)}%`} icon="⚙️" disabled={!isRunning} />
+      <div className="grid grid-cols-2 gap-3 mt-1 mb-4">
+        <SensorValue label="OEE Global" value={`${machine.oee.toFixed(1)}%`} icon="⚙️" disabled={!isRunning} />
         <SensorValue label="Potência" value={`${machine.power.toFixed(1)} kW`} icon="⚡" disabled={!isRunning} />
         <SensorValue label="Temperatura" value={`${machine.temp.toFixed(1)} °C`} icon="🌡️" disabled={isMaintenance} />
         <SensorValue label="Vibração" value={`${machine.vibration.toFixed(2)} mm/s`} icon="〰️" disabled={!isRunning} />
       </div>
 
-      {/* OEE Breakdown */}
       <div className="space-y-2 pt-4 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-        <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--color-text-muted)' }}>Composição OEE</p>
+        <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--color-text-muted)' }}>
+          Composição OEE
+        </p>
         <div className="flex justify-between text-xs">
           <span>Disponibilidade</span>
           <span className="font-mono">{machine.a.toFixed(1)}%</span>
         </div>
-        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}><div className="h-full bg-blue-500 transition-all duration-700 ease-out" style={{ width: `${machine.a}%` }} /></div>
-        
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+          <div className="h-full bg-blue-500 transition-all duration-700" style={{ width: `${machine.a}%` }} />
+        </div>
+
         <div className="flex justify-between text-xs pt-1">
           <span>Performance</span>
           <span className="font-mono">{machine.p.toFixed(1)}%</span>
         </div>
-        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}><div className="h-full bg-yellow-500 transition-all duration-700 ease-out" style={{ width: `${machine.p}%` }} /></div>
-        
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+          <div className="h-full bg-amber-500 transition-all duration-700" style={{ width: `${machine.p}%` }} />
+        </div>
+
         <div className="flex justify-between text-xs pt-1">
           <span>Qualidade</span>
           <span className="font-mono">{machine.q.toFixed(1)}%</span>
         </div>
-        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}><div className="h-full bg-green-500 transition-all duration-700 ease-out" style={{ width: `${machine.q}%` }} /></div>
+        <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+          <div className="h-full bg-emerald-500 transition-all duration-700" style={{ width: `${machine.q}%` }} />
+        </div>
       </div>
 
-      {/* Impacto D-1 & Alerta de Gargalo */}
       <div className="mt-4 space-y-3">
         {machine.debitoImpact > 0 && (
-          <div className="p-3 rounded-lg text-xs" style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)' }}>
-            <p className="text-red-400 font-bold flex items-center gap-1"><span>⚠️</span> Sobrecarga D-1</p>
-            <p style={{ color: 'var(--color-text-secondary)' }} className="mt-1">+{machine.debitoImpact.toFixed(1)}h extras necessárias hoje para reprocessar débito do dia anterior.</p>
+          <div
+            className="p-3 rounded-lg text-xs"
+            style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.2)' }}
+          >
+            <p className="text-red-400 font-bold flex items-center gap-1">
+              <span>⚠️</span> Sobrecarga D-1
+            </p>
+            <p style={{ color: 'var(--color-text-secondary)' }} className="mt-1">
+              +{machine.debitoImpact.toFixed(1)}h adicionais hoje para absorver passivo do turno anterior.
+            </p>
           </div>
         )}
-        
+
         {(machine.oee <= 50 || isMaintenance) && (
           <button
-            onClick={async () => {
-              try {
-                // Gauge chart de OEE usando QuickChart
-                const chartConfig = JSON.stringify({
-                  type: 'radialGauge',
-                  data: {
-                    datasets: [{ data: [Math.round(machine.oee)], backgroundColor: isMaintenance ? 'red' : 'orange' }]
-                  }
-                });
-                const chartUrl = `https://quickchart.io/chart?w=400&h=300&c=${encodeURIComponent(chartConfig)}`;
-                
-                const text = `🔧 *ALERTA DE MANUTENÇÃO (IoT)* 🔧\n\nA máquina *${machine.name}* (${machine.id}) reportou queda crítica de performance.\n\n📉 *OEE Atual:* ${machine.oee.toFixed(1)}%\n⚠️ *Status:* ${statusText}\n\nManutenção acionada automaticamente para evitar gargalo na expedição.\n_Datalytics Elis - Motor de Regras Automático_`;
-                
-                const response = await fetch('http://localhost:3005/api/notify', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  // Disparo com anexo visual
-                  body: JSON.stringify({ number: '91981646532', message: text, mediaUrl: chartUrl }) 
-                });
-                
-                if (response.ok) alert('✅ Alerta de Manutenção enviado (com gráfico)!');
-                else alert('❌ Falha ao enviar o alerta.');
-              } catch (e) {
-                alert('❌ Backend offline.');
-              }
+            disabled={sending}
+            onClick={() => {
+              const chartConfig = JSON.stringify({
+                type: 'bar',
+                data: {
+                  labels: ['Calandra 1', 'Calandra 2', machine.name, 'Secadora A'],
+                  datasets: [
+                    {
+                      label: 'OEE (%)',
+                      data: [92, 88, Math.round(machine.oee), 95],
+                      backgroundColor: ['#10b981', '#10b981', isMaintenance ? '#ef4444' : '#f59e0b', '#10b981'],
+                    },
+                  ],
+                },
+              })
+              const chartUrl = `https://quickchart.io/chart?w=520&h=280&c=${encodeURIComponent(chartConfig)}`
+
+              const text =
+                `🔧 *ALERTA DE ENGENHARIA & MANUTENÇÃO (OEE)* 🔧\n\n` +
+                `Equipamento: *${machine.name}* (${machine.id})\n` +
+                `Status: *${statusText}*\n` +
+                `OEE Atual: *${machine.oee.toFixed(1)}%*\n\n` +
+                `Recomendação: Balancear lotes para equipamentos em standby para proteger SLA de expedição.\n` +
+                `_Dataelytics Elis • Planta CNN_`
+
+              dispatchAlert({
+                titulo: `Alerta de Gargalo — ${machine.name}`,
+                mensagem: text,
+                cliente: `Engenharia Planta CNN (${machine.id})`,
+                tipo: isMaintenance ? 'atrasado' : 'proximo_limite',
+                media_url: chartUrl,
+              })
             }}
-            className="w-full flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-[1.02] shadow-lg"
+            className="w-full flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-lg text-xs font-bold transition-transform hover:scale-[1.02] shadow-lg disabled:opacity-50"
             style={{ background: isMaintenance ? '#ef4444' : '#f59e0b', color: 'white' }}
           >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-              <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.888-.788-1.489-1.761-1.663-2.06-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
-            </svg>
+            <span>📲</span>
             Alertar Gargalo de Máquina
           </button>
         )}
@@ -199,12 +283,14 @@ function MachineCard({ machine }: { machine: any }) {
   )
 }
 
-function SensorValue({ label, value, icon, disabled }: { label: string, value: string, icon: string, disabled: boolean }) {
+function SensorValue({ label, value, icon, disabled }: { label: string; value: string; icon: string; disabled: boolean }) {
   return (
-    <div className={`p-3 rounded-lg ${disabled ? 'opacity-40' : ''}`} style={{ background: 'var(--color-surface-3)' }}>
+    <div className={`p-3 rounded-lg ${disabled ? 'opacity-45' : ''}`} style={{ background: 'var(--color-surface-3)' }}>
       <div className="flex items-center gap-2 mb-1">
         <span className="text-sm">{icon}</span>
-        <span className="text-[10px] font-medium" style={{ color: 'var(--color-text-muted)' }}>{label}</span>
+        <span className="text-[10px] font-medium" style={{ color: 'var(--color-text-muted)' }}>
+          {label}
+        </span>
       </div>
       <div className="font-mono font-bold text-sm" style={{ color: 'var(--color-text-primary)' }}>
         {disabled ? '—' : value}

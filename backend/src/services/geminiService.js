@@ -99,7 +99,7 @@ function generateSmartInsights(context) {
 async function generateWithGemini(prompt, context) {
   if (!genAI) return null;
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+    const model = genAI.getGenerativeModel({ model: 'gemini-3.8-flash' });
     const fullPrompt = `Você é um analista de operações industrial especializado em logística e produção.
 Responda em português brasileiro, de forma direta e objetiva. Use emojis quando apropriado.
 

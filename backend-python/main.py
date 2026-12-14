@@ -1,6 +1,6 @@
 """
-CNN TEAM Dashboard – FastAPI Backend
-Supabase + Gemini AI
+Dataelytics Elis – FastAPI Backend
+Supabase + Gemini AI (Serverless-ready)
 """
 import os
 import logging
@@ -9,7 +9,7 @@ from collections import defaultdict
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -21,63 +21,81 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)-7s | %(name)s | %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
 )
-logger = logging.getLogger("cnn_dashboard")
+logger = logging.getLogger("dataelytics_api")
 
 from app.routers import expedicao, producao, nps, ai, ingestao, estoque, auth
 from app.core.supabase_client import init_supabase
-from app.core.seed_data import seed_one_year, seed_estoque, seed_usuarios
+from app.core.seed_data import (
+    seed_one_year,
+    ensure_recent_days_seeded,
+    seed_estoque,
+    seed_usuarios,
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup / shutdown lifecycle"""
-    logger.info("CNN TEAM Dashboard API iniciando...")
+    """Startup / shutdown lifecycle — fast & safe on Vercel Serverless."""
+    logger.info("Dataelytics Elis API iniciando...")
     init_supabase()
     logger.info("Supabase conectado!")
-    # Seed permanente: garante 1 ano de dados realistas
+
+    is_serverless = bool(os.getenv("VERCEL"))
     try:
-        seed_one_year()
+        if is_serverless and os.getenv("ENABLE_FULL_SEED", "").lower() != "true":
+            # Fast check (<150ms) so cold starts never hit Vercel 504 timeout
+            ensure_recent_days_seeded(days_back=7)
+        else:
+            seed_one_year()
     except Exception as e:
-        logger.error("Seed falhou (não-fatal): %s", e)
-    # Seed de estoque (carga inicial)
+        logger.error("Seed operacional falhou (não-fatal): %s", e)
+
     try:
         seed_estoque()
     except Exception as e:
         logger.error("Seed de estoque falhou (não-fatal): %s", e)
-    # Seed de usuários (auth)
+
     try:
         seed_usuarios()
     except Exception as e:
         logger.error("Seed de usuarios falhou (não-fatal): %s", e)
+
     yield
     logger.info("Servidor encerrando...")
 
 
 app = FastAPI(
-    title="CNN TEAM Dashboard API",
-    description="Dashboard Inteligente de Produção & Expedição com IA",
-    version="1.0.0",
+    title="Dataelytics Elis API",
+    description="Plataforma Inteligente de Produção, Expedição, Estoque e IA — Regional CNN",
+    version="2.5.0",
     lifespan=lifespan,
 )
 
 
-# ─── Rate Limiting Middleware (in-memory) ───
+# ─── Rate Limiting Middleware (Proxy-aware, Bounded In-Memory) ───
 _rate_limit_store: dict[str, list[float]] = defaultdict(list)
-RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX", "60"))  # requests
+RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX", "240"))  # generous for multi-tab live demos behind NAT
 RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW", "60"))  # seconds
 
 
 @app.middleware("http")
 async def rate_limit_middleware(request: Request, call_next):
-    """Basic in-memory rate limiter per client IP."""
-    # Skip rate limiting for health checks
+    """Proxy-aware rate limiter per client IP."""
     if request.url.path in ("/", "/health", "/docs", "/openapi.json"):
         return await call_next(request)
 
-    client_ip = request.client.host if request.client else "unknown"
+    forwarded_for = request.headers.get("x-forwarded-for", "")
+    client_ip = (
+        forwarded_for.split(",")[0].strip()
+        if forwarded_for
+        else (request.client.host if request.client else "unknown")
+    )
     now = time.time()
 
-    # Clean old entries
+    # Prevent unbounded dict growth
+    if len(_rate_limit_store) > 2000:
+        _rate_limit_store.clear()
+
     _rate_limit_store[client_ip] = [
         t for t in _rate_limit_store[client_ip] if now - t < RATE_LIMIT_WINDOW
     ]
@@ -86,14 +104,14 @@ async def rate_limit_middleware(request: Request, call_next):
         logger.warning("Rate limit exceeded for %s", client_ip)
         return JSONResponse(
             status_code=429,
-            content={"detail": "Muitas requisições. Tente novamente em breve."},
+            content={"detail": "Muitas requisições simultâneas. Aguarde alguns segundos."},
         )
 
     _rate_limit_store[client_ip].append(now)
     return await call_next(request)
 
 
-# ─── CORS (configurable via env) ───
+# ─── CORS (Localhost + Custom Env + Vercel Deployments) ───
 _default_origins = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -116,6 +134,7 @@ allowed_origins = (
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -135,8 +154,8 @@ app.include_router(auth.router, prefix="/api/auth", tags=["Autenticação"])
 async def root():
     return {
         "status": "ok",
-        "name": "CNN TEAM Dashboard API",
-        "version": "1.0.0",
+        "name": "Dataelytics Elis API",
+        "version": "2.5.0",
         "docs": "/docs",
     }
 
@@ -155,4 +174,4 @@ async def health():
         db_status = "error"
 
     status = "ok" if db_status == "ok" else "degraded"
-    return {"status": status, "service": "CNN Dashboard API", "database": db_status}
+    return {"status": status, "service": "Dataelytics Elis API", "database": db_status}

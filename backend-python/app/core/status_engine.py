@@ -1,9 +1,10 @@
 """
-Business logic: calculates expedition status based on planned time
+Business logic: calculates expedition status based on planned time in BRT (America/Sao_Paulo)
 """
 import logging
-from datetime import datetime
 from typing import Literal
+
+from app.core.timezone import now_brt, today_iso
 
 logger = logging.getLogger(__name__)
 
@@ -14,30 +15,43 @@ def calcular_status(
     horario_planejado_str: str,
     horario_real: str | None,
     status_atual: str,
+    data_expedicao: str | None = None,
 ) -> StatusType:
     """
-    Calculate the current expedition status based on planned time vs now.
+    Calculate the current expedition status based on planned time vs now (BRT).
     - concluido: already finished
-    - no_prazo:  > 30min until deadline
-    - proximo:   0-30min until deadline (inclusive of exact time)
-    - atrasado:  past deadline, not finished
+    - past date & unfinished: atrasado
+    - future date & unfinished: no_prazo
+    - today:
+      - no_prazo:  > 30min until deadline
+      - proximo:   0-30min until deadline (inclusive of exact time)
+      - atrasado:  past deadline, not finished
     """
-    if status_atual == "concluido" and horario_real:
+    if status_atual == "concluido" or horario_real:
         return "concluido"
 
+    hoje_str = today_iso()
+    if data_expedicao:
+        data_limpa = str(data_expedicao)[:10]
+        if data_limpa < hoje_str:
+            return "atrasado"
+        if data_limpa > hoje_str:
+            return "no_prazo"
+
     try:
-        now = datetime.now()
-        h, m = map(int, horario_planejado_str.split(":"))
+        now = now_brt()
+        parts = str(horario_planejado_str).strip().split(":")
+        h, m = int(parts[0]), int(parts[1])
         planned = now.replace(hour=h, minute=m, second=0, microsecond=0)
         diff_minutes = (planned - now).total_seconds() / 60
 
         if diff_minutes > 30:
             return "no_prazo"
-        elif diff_minutes >= 0:  # Fix: includes exact time (0 minutes)
+        elif diff_minutes >= 0:
             return "proximo"
         else:
             return "atrasado"
-    except (ValueError, TypeError) as e:
+    except (ValueError, TypeError, IndexError) as e:
         logger.warning("Error calculating status for '%s': %s", horario_planejado_str, e)
         return status_atual  # type: ignore[return-value]
 

@@ -1,22 +1,45 @@
 /**
- * API client for the CNN TEAM Dashboard.
- * 
- * SECURITY: All data access goes through the FastAPI backend.
- * No Supabase keys are exposed in the frontend.
+ * API client for Dataelytics Elis.
+ *
+ * SECURITY: All data access flows through the FastAPI backend with Bearer token
+ * authentication when logged in. No Supabase keys are exposed in the frontend.
  */
 
-// Backend API base URL (FastAPI)
 export const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
-/**
- * Generic fetch helper for the FastAPI backend.
- * All data operations go through the backend — no direct Supabase access.
- */
 export async function apiFetch<T = any>(path: string, options?: RequestInit): Promise<T> {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+  const isFormData = typeof FormData !== 'undefined' && options?.body instanceof FormData
+
+  const headers: Record<string, string> = {
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...((options?.headers as Record<string, string>) || {}),
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
     ...options,
+    headers,
   })
-  if (!res.ok) throw new Error(`API error ${res.status}: ${await res.text()}`)
+
+  if (!res.ok) {
+    let detail = `Erro HTTP ${res.status}`
+    try {
+      const errJson = await res.json()
+      detail = errJson.detail || errJson.error || errJson.message || detail
+    } catch {
+      const txt = await res.text().catch(() => '')
+      if (txt) detail = txt
+    }
+    throw new Error(detail)
+  }
+
   return res.json()
+}
+
+export function triggerGlobalRefresh() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('data-refresh'))
+    window.dispatchEvent(new CustomEvent('alerts-updated'))
+  }
 }

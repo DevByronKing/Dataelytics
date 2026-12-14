@@ -2,20 +2,17 @@ import React, { useEffect, useState } from 'react';
 import elisLogo from '../assets/elis-logo.png';
 
 const LoadingScreen: React.FC = () => {
-  const [progress, setProgress] = useState(0);
-  const [statusText, setStatusText] = useState('INICIALIZANDO SISTEMA...');
+  const [progress, setProgress] = useState(20);
+  const [statusText, setStatusText] = useState('CONECTANDO TELEMETRIA & SUPABASE...');
 
   useEffect(() => {
     const sequence = [
-      { p: 15, text: 'INICIALIZANDO MÓDULOS DE IA...' },
-      { p: 40, text: 'CONECTANDO AO SUPABASE...' },
-      { p: 70, text: 'CARREGANDO HISTÓRICO DE PRODUÇÃO...' },
-      { p: 90, text: 'SINCRONIZANDO EXPEDIÇÕES...' },
-      { p: 100, text: 'SISTEMA ONLINE.' }
+      { p: 55, text: 'SINCRONIZANDO FAROL DE EXPEDIÇÃO & D-1...' },
+      { p: 85, text: 'ATIVANDO COPILOTO IA 360°...' },
+      { p: 100, text: 'PLANTA REGIONAL CNN ONLINE.' },
     ];
-    
+
     let currentStep = 0;
-    
     const interval = setInterval(() => {
       if (currentStep < sequence.length) {
         setProgress(sequence[currentStep].p);
@@ -24,65 +21,58 @@ const LoadingScreen: React.FC = () => {
       } else {
         clearInterval(interval);
       }
-    }, 550);
-    
+    }, 260);
+
     return () => clearInterval(interval);
   }, []);
 
   return (
-    <div className="w-full h-full bg-[#0a0a0c] flex flex-col items-center justify-center font-mono overflow-hidden relative">
-      {/* Background Grid for Tech Feel */}
-      <div 
-        className="absolute inset-0 opacity-[0.03]" 
-        style={{ 
-          backgroundImage: 'linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)', 
-          backgroundSize: '40px 40px' 
+    <div className="w-full h-full bg-[#050810] flex flex-col items-center justify-center font-mono overflow-hidden relative">
+      <div
+        className="relative z-10 w-full max-w-md p-8 rounded-2xl backdrop-blur-md"
+        style={{
+          background: 'rgba(11, 17, 32, 0.88)',
+          border: '1px solid rgba(0, 155, 152, 0.3)',
+          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.55), 0 0 40px rgba(0, 155, 152, 0.12)',
         }}
-      ></div>
-      
-      {/* Center Console */}
-      <div className="relative z-10 w-full max-w-md p-8 bg-gray-900/50 border border-blue-500/30 rounded-lg shadow-[0_0_50px_rgba(59,130,246,0.1)] backdrop-blur-sm">
-        
-        {/* Logo / Header */}
-        <div className="flex items-center justify-center mb-8">
-          <img src={elisLogo} alt="Elis Logo" className="w-16 h-16 object-contain animate-pulse drop-shadow-[0_0_15px_rgba(37,99,235,0.4)]" />
-          <h1 className="ml-4 text-3xl font-bold tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-300">
-            DATALYTICS
-          </h1>
+      >
+        <div className="flex items-center justify-center mb-7">
+          <img
+            src={elisLogo}
+            alt="Elis Logo"
+            className="w-14 h-14 object-contain drop-shadow-[0_0_16px_rgba(0,155,152,0.45)]"
+          />
+          <div className="ml-4">
+            <h1 className="text-2xl font-extrabold tracking-widest text-[#F1F5F9]">
+              DATAELYTICS
+            </h1>
+            <p className="text-[10px] tracking-widest text-[#00C9C5] font-semibold">
+              ELIS • REGIONAL CNN
+            </p>
+          </div>
         </div>
 
-        {/* Status Text */}
-        <div className="h-6 mb-4 flex items-center justify-between text-blue-400 text-sm font-semibold tracking-wider">
+        <div className="h-5 mb-3 flex items-center justify-between text-[#00C9C5] text-xs font-semibold tracking-wider">
           <span className="truncate mr-4">{statusText}</span>
-          <span className="text-blue-300 flex-shrink-0">{progress}%</span>
+          <span className="text-[#F1F5F9] flex-shrink-0">{progress}%</span>
         </div>
 
-        {/* Progress Bar Container */}
-        <div className="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden border border-gray-700">
-          <div 
-            className="h-full bg-blue-500 transition-all duration-500 ease-out shadow-[0_0_10px_rgba(59,130,246,0.8)]"
-            style={{ width: `${progress}%` }}
-          ></div>
+        <div className="w-full h-1.5 bg-[#1A2235] rounded-full overflow-hidden">
+          <div
+            className="h-full transition-all duration-300 ease-out"
+            style={{
+              width: `${progress}%`,
+              background: 'linear-gradient(90deg, #007A78, #00C9C5)',
+              boxShadow: '0 0 12px rgba(0, 201, 197, 0.7)',
+            }}
+          />
         </div>
-        
-        {/* Decorative elements */}
-        <div className="mt-8 flex justify-between text-[10px] text-gray-500 tracking-widest">
-          <span>SECURE_CONN: TRUE</span>
-          <span>SYS_VER: 2.4.1</span>
+
+        <div className="mt-6 flex justify-between text-[10px] text-[#64748B] tracking-widest">
+          <span>COALA_ISOLATION: ACTIVE</span>
+          <span>BRT_SYNC: v2.5</span>
         </div>
       </div>
-      
-      {/* Scanning Line Animation */}
-      <div className="absolute top-0 left-0 right-0 h-1 bg-blue-500/20 opacity-50 animate-[scan_3s_ease-in-out_infinite]"></div>
-      
-      <style>{`
-        @keyframes scan {
-          0%, 100% { top: 0%; opacity: 0; }
-          10% { opacity: 0.5; }
-          50% { top: 100%; opacity: 0.5; }
-          90% { opacity: 0; }
-        }
-      `}</style>
     </div>
   );
 };

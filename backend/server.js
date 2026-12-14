@@ -1,5 +1,7 @@
-// Ignora erro de certificado SSL (útil em redes corporativas ou com proxy/VPN ativo)
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+// Bypass SSL SOMENTE quando solicitado explicitamente em ambiente corporativo de desenvolvimento
+if (process.env.DISABLE_SSL_VERIFY === 'true') {
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+}
 
 const express = require('express');
 const cors = require('cors');
@@ -8,37 +10,43 @@ const qrcode = require('qrcode-terminal');
 const fs = require('fs');
 
 const app = express();
-const port = 3005; // Alterado para 3005 para não conflitar com a API legada do frontend
+const port = Number(process.env.WHATSAPP_PORT || 3005);
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000')
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean);
 
 // Middlewares
-app.use(cors());
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
 
-console.log('🚀 Notification Backend starting up...');
+console.log('🚀 Optional Local WhatsApp Bridge starting up...');
 
-// Descobrir onde o Chrome está instalado no Windows
-let chromePath = '';
+// Descobrir onde o Chrome/Chromium está instalado (Windows / Linux / macOS)
+let chromePath = process.env.CHROME_PATH || '';
 const possiblePaths = [
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium-browser',
+    '/usr/bin/chromium',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 ];
 
-for (const path of possiblePaths) {
-    if (fs.existsSync(path)) {
-        chromePath = path;
-        break;
+if (!chromePath) {
+    for (const candidate of possiblePaths) {
+        if (fs.existsSync(candidate)) {
+            chromePath = candidate;
+            break;
+        }
     }
 }
 
-if (!chromePath) {
-    console.warn('⚠️ Google Chrome não encontrado nos caminhos padrão. O Puppeteer pode falhar.');
-}
-
-// Inicializando o cliente do WhatsApp
-// Usando NoAuth para evitar erros de corrupção de arquivos do LocalAuth no Windows
+// Inicializando o cliente do WhatsApp (sem persistir cookies no repositório)
 const client = new Client({
     authStrategy: new NoAuth(),
-    puppeteer: { 
+    puppeteer: {
         executablePath: chromePath || undefined,
         args: [
             '--no-sandbox', 

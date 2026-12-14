@@ -4,6 +4,10 @@ import DatePicker from '../components/DatePicker'
 import FilterBar, { FilterConfig } from '../components/FilterBar'
 import KPIDetailModal from '../components/KPIDetailModal'
 import type { ModalVariant } from '../components/KPIDetailModal'
+import IngestionModal from '../components/IngestionModal'
+import ClientModal from '../components/ClientModal'
+import { exportToExcel } from '../lib/exportUtils'
+import { useToast } from '../contexts/ToastContext'
 
 export default function Producao() {
   const [selectedDate, setSelectedDate] = useState<string>('')
@@ -11,6 +15,9 @@ export default function Producao() {
   const { expedicoes, stats } = useExpedicao(selectedDate)
   const [activeModal, setActiveModal] = useState<ModalVariant | null>(null)
   const [metaFilter, setMetaFilter] = useState('todos')
+  const [showIngestion, setShowIngestion] = useState(false)
+  const [selectedClient, setSelectedClient] = useState<string | null>(null)
+  const toast = useToast()
 
   const filterConfigs: FilterConfig[] = [
     {
@@ -19,11 +26,11 @@ export default function Producao() {
       value: metaFilter,
       onChange: setMetaFilter,
       options: [
-        { value: 'todos', label: 'Todas' },
+        { value: 'todos', label: 'Todos os Contratos' },
         { value: 'ok', label: 'Atingiu a Meta (≥ 94%)' },
-        { value: 'abaixo', label: 'Abaixo da Meta (< 94%)' }
-      ]
-    }
+        { value: 'abaixo', label: 'Abaixo da Meta (< 94%)' },
+      ],
+    },
   ]
 
   const filteredClientes = [...porCliente].filter(c => {
@@ -32,44 +39,93 @@ export default function Producao() {
     return true
   })
 
-  const efColor = resumo.eficiencia >= 94 ? 'var(--color-verde-sustentavel)' : 'var(--color-status-danger)'
-  const efBg = resumo.eficiencia >= 94 ? 'rgba(52,211,153,0.08)' : 'rgba(239,68,68,0.08)'
+  const efExibida = resumo.eficiencia_real || resumo.eficiencia
+  const efColor = efExibida >= 94 ? 'var(--color-verde-sustentavel)' : 'var(--color-status-danger)'
+  const efBg = efExibida >= 94 ? 'rgba(52,211,153,0.06)' : 'rgba(239,68,68,0.06)'
 
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }} id="producao-view">
-      {/* Date Picker and Title */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
-        <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>Produção</h2>
-        <DatePicker 
-          value={selectedDate}
-          onChange={setSelectedDate}
-          placeholder="Hoje"
-        />
+      {/* Header & Actions */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+            Eficiência da Produção
+          </h1>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+            Balanço de massa da planta (Peso Expedido / Peso Recebido) e rendimento por contrato
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={() => setShowIngestion(true)}
+            className="px-3.5 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105"
+            style={{
+              background: 'var(--color-surface-2)',
+              color: 'var(--color-elis-teal)',
+              border: '1px solid rgba(0, 155, 152, 0.3)',
+            }}
+          >
+            📥 Importar Pesagem / COALA
+          </button>
+
+          <button
+            onClick={() => {
+              exportToExcel(
+                filteredClientes.map(c => ({
+                  Cliente: c.cliente,
+                  Status: c.status,
+                  Peso_Previsto_kg: c.peso_previsto,
+                  Peso_Expedido_kg: c.peso_expedido,
+                  Eficiencia_pct: c.eficiencia,
+                  Horario_Planejado: c.horario_planejado?.slice(0, 5),
+                })),
+                `eficiencia_producao_${selectedDate || 'hoje'}.xlsx`,
+                'Producao'
+              )
+              toast.info('Relatório exportado', 'Dados de produção por cliente salvos em .xlsx.')
+            }}
+            className="px-3 py-2 rounded-lg text-xs font-semibold"
+            style={{
+              background: 'var(--color-surface-2)',
+              color: 'var(--color-text-secondary)',
+              border: '1px solid var(--border-subtle)',
+            }}
+          >
+            📊 Exportar .xlsx
+          </button>
+
+          <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
+        </div>
       </div>
-      
+
       {/* Main KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <ProdCard
           icon="📥"
-          label="Peso Recebido"
+          label="Peso Recebido (Entrada)"
           value={`${resumo.entrada_total.toLocaleString('pt-BR')} kg`}
-          sub={`${(resumo.entrada_total / 1000).toFixed(1)} toneladas`}
+          sub={`${(resumo.entrada_total / 1000).toFixed(1)} toneladas na recepção`}
           color="var(--color-status-info)"
           onClick={() => setActiveModal('total')}
         />
         <ProdCard
           icon="📤"
-          label="Peso Expedido"
+          label="Peso Expedido (Saída)"
           value={`${resumo.saida_total.toLocaleString('pt-BR')} kg`}
-          sub={`${(resumo.saida_total / 1000).toFixed(1)} toneladas`}
+          sub={`${(resumo.saida_total / 1000).toFixed(1)} toneladas liberadas`}
           color="var(--color-elis-teal)"
           onClick={() => setActiveModal('expedidos')}
         />
         <ProdCard
           icon="⚡"
-          label="Eficiência da Planta"
-          value={`${resumo.eficiencia.toFixed(1)}%`}
-          sub={resumo.eficiencia >= 94 ? '🟢 Meta atingida!' : '🔴 Abaixo da meta (94%)'}
+          label="Eficiência Real da Planta"
+          value={`${efExibida.toFixed(1)}%`}
+          sub={
+            efExibida >= 94
+              ? `🟢 Meta atingida! (Bruta: ${resumo.eficiencia.toFixed(1)}%)`
+              : `🔴 Meta: 94% (Bruta: ${resumo.eficiencia.toFixed(1)}% | D-1: -${resumo.penalidade_d1_pct.toFixed(1)}%)`
+          }
           color={efColor}
           highlight
           onClick={() => setActiveModal('eficiencia')}
@@ -79,31 +135,33 @@ export default function Producao() {
       {/* Giant Progress Bar */}
       <div className="card-glass p-6" style={{ background: efBg }}>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
-            Progresso da Planta
+          <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
+            Rendimento Global da Planta
           </h3>
-          <span className="text-xs font-mono px-2 py-1 rounded" style={{ background: 'var(--color-surface-3)', color: efColor }}>
-            Meta: 94%
+          <span
+            className="text-xs font-mono px-2.5 py-1 rounded font-bold"
+            style={{ background: 'var(--color-surface-3)', color: efColor }}
+          >
+            Meta: ≥ 94%
           </span>
         </div>
 
-        {/* Big progress bar */}
         <div className="progress-track relative" style={{ height: '40px' }}>
           <div
-            className={`progress-fill ${resumo.eficiencia >= 94 ? 'meta-ok' : ''}`}
+            className={`progress-fill ${efExibida >= 94 ? 'meta-ok' : ''}`}
             style={{
-              width: `${Math.min(100, resumo.eficiencia)}%`,
+              width: `${Math.min(100, efExibida)}%`,
+              background: efExibida >= 94 ? undefined : efColor,
               fontSize: '1rem',
               height: '100%',
               borderRadius: '20px',
             }}
           >
-            {resumo.eficiencia.toFixed(1)}%
+            {efExibida.toFixed(1)}%
           </div>
-          
-          {/* Ghost Target (Meta) */}
-          <div 
-            className="absolute top-0 bottom-0 flex flex-col justify-center transition-all" 
+
+          <div
+            className="absolute top-0 bottom-0 flex flex-col justify-center transition-all"
             style={{ left: '94%', zIndex: 10 }}
             title="Meta: 94%"
           >
@@ -111,40 +169,48 @@ export default function Producao() {
           </div>
         </div>
 
-        {/* Scale */}
         <div className="flex justify-between mt-2 text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
           <span>0%</span>
           <span>25%</span>
           <span>50%</span>
           <span>75%</span>
-          <span style={{ color: 'var(--color-status-danger)' }}>94%</span>
+          <span style={{ color: '#FACC15', fontWeight: 700 }}>94%</span>
           <span>100%</span>
         </div>
 
-        {/* ASCII-style visual for impact */}
         <div className="mt-4 p-3 rounded-lg font-mono text-sm" style={{ background: 'var(--color-surface-2)' }}>
-          <span style={{ color: efColor }}>
-            {'█'.repeat(Math.round(resumo.eficiencia / 5))}
-          </span>
+          <span style={{ color: efColor }}>{'█'.repeat(Math.round(efExibida / 5))}</span>
           <span style={{ color: 'var(--color-surface-4)' }}>
-            {'░'.repeat(Math.max(0, 20 - Math.round(resumo.eficiencia / 5)))}
+            {'░'.repeat(Math.max(0, 20 - Math.round(efExibida / 5)))}
           </span>
           <span className="ml-2 font-bold" style={{ color: efColor }}>
-            {resumo.eficiencia.toFixed(1)}%
+            {efExibida.toFixed(1)}%
           </span>
         </div>
 
-        {/* Pending */}
-        <div className="mt-3 flex items-center gap-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-          <span>📦 Pendente: <strong style={{ color: 'var(--color-status-warning)' }}>{resumo.pendente.toLocaleString('pt-BR')} kg</strong></span>
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs" style={{ color: 'var(--color-text-muted)' }}>
+          <span>
+            📦 Saldo em Processamento:{' '}
+            <strong style={{ color: 'var(--color-status-warning)' }}>
+              {resumo.pendente.toLocaleString('pt-BR')} kg
+            </strong>
+          </span>
+          {resumo.debito_d1_pcs > 0 && (
+            <span>
+              📉 Carga Herdada D-1:{' '}
+              <strong className="text-red-400">
+                {resumo.debito_d1_pcs.toLocaleString('pt-BR')} peças ({resumo.debito_d1_kg.toLocaleString('pt-BR')} kg)
+              </strong>
+            </span>
+          )}
         </div>
       </div>
 
       {/* Per-client table */}
       <div className="card-glass overflow-hidden">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 border-b border-white/5 gap-4">
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
-            📊 Eficiência por Cliente
+          <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
+            📊 Eficiência Granular por Contrato
           </h3>
           <FilterBar filters={filterConfigs} />
         </div>
@@ -162,23 +228,56 @@ export default function Producao() {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={6} className="text-center py-8" style={{ color: 'var(--color-text-muted)' }}>Carregando...</td></tr>
+                <tr>
+                  <td colSpan={6} className="text-center py-8" style={{ color: 'var(--color-text-muted)' }}>
+                    Carregando...
+                  </td>
+                </tr>
               ) : filteredClientes.length === 0 ? (
-                <tr><td colSpan={6} className="text-center py-8" style={{ color: 'var(--color-text-muted)' }}>Nenhum dado encontrado para o filtro.</td></tr>
+                <tr>
+                  <td colSpan={6} className="text-center py-8" style={{ color: 'var(--color-text-muted)' }}>
+                    Nenhum contrato encontrado para o filtro selecionado.
+                  </td>
+                </tr>
               ) : (
                 filteredClientes.map((c, i) => {
-                  const ef = parseFloat(String(c.eficiencia))
-                  const efClr = ef >= 94 ? 'var(--color-verde-sustentavel)' : ef > 0 ? 'var(--color-status-danger)' : 'var(--color-text-muted)'
+                  const ef = Number(c.eficiencia) || 0
+                  const efClr =
+                    ef >= 94
+                      ? 'var(--color-verde-sustentavel)'
+                      : ef > 0
+                      ? 'var(--color-status-danger)'
+                      : 'var(--color-text-muted)'
                   return (
                     <tr key={i}>
                       <td>
-                        <span className={`status-dot ${c.status === 'concluido' ? 'done' : c.status === 'atrasado' ? 'danger' : c.status === 'proximo' ? 'warning' : 'ok'}`} />
+                        <span
+                          className={`status-dot ${
+                            c.status === 'concluido'
+                              ? 'done'
+                              : c.status === 'atrasado'
+                              ? 'danger'
+                              : c.status === 'proximo'
+                              ? 'warning'
+                              : 'ok'
+                          }`}
+                        />
                       </td>
-                      <td className="font-medium">{c.cliente}</td>
+                      <td className="font-medium">
+                        <button
+                          onClick={() => setSelectedClient(c.cliente)}
+                          className="font-bold hover:underline text-left"
+                          style={{ color: 'var(--color-text-primary)' }}
+                        >
+                          {c.cliente}
+                        </button>
+                      </td>
                       <td className="font-mono">{c.peso_previsto.toLocaleString('pt-BR')}</td>
                       <td className="font-mono">{c.peso_expedido.toLocaleString('pt-BR')}</td>
                       <td>
-                        <span className="font-mono font-bold" style={{ color: efClr }}>{ef.toFixed(1)}%</span>
+                        <span className="font-mono font-bold" style={{ color: efClr }}>
+                          {ef.toFixed(1)}%
+                        </span>
                       </td>
                       <td style={{ minWidth: '120px' }}>
                         <div className="progress-track" style={{ height: '16px' }}>
@@ -207,12 +306,29 @@ export default function Producao() {
           porCliente={porCliente}
         />
       )}
+
+      {showIngestion && <IngestionModal onClose={() => setShowIngestion(false)} />}
+      {selectedClient && <ClientModal clienteNome={selectedClient} onClose={() => setSelectedClient(null)} />}
     </div>
   )
 }
 
-function ProdCard({ icon, label, value, sub, color, highlight, onClick }: {
-  icon: string; label: string; value: string; sub: string; color: string; highlight?: boolean; onClick?: () => void
+function ProdCard({
+  icon,
+  label,
+  value,
+  sub,
+  color,
+  highlight,
+  onClick,
+}: {
+  icon: string
+  label: string
+  value: string
+  sub: string
+  color: string
+  highlight?: boolean
+  onClick?: () => void
 }) {
   return (
     <div
@@ -220,20 +336,30 @@ function ProdCard({ icon, label, value, sub, color, highlight, onClick }: {
       onClick={onClick}
       role="button"
       tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onClick?.()}
+      onKeyDown={e => e.key === 'Enter' && onClick?.()}
       style={{
         background: highlight ? `linear-gradient(135deg, var(--color-surface-2), ${color}10)` : undefined,
         borderColor: highlight ? `${color}30` : undefined,
-        cursor: onClick ? 'pointer' : 'default'
+        cursor: onClick ? 'pointer' : 'default',
       }}
     >
       <div className="flex items-center gap-2 mb-2">
         <span className="text-lg">{icon}</span>
-        <span className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>{label}</span>
+        <span className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
+          {label}
+        </span>
       </div>
-      <p className="font-mono text-2xl font-bold" style={{ color }}>{value}</p>
-      <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>{sub}</p>
-      {onClick && <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.6 }}>Clique para detalhes</span>}
+      <p className="font-mono text-2xl font-bold" style={{ color }}>
+        {value}
+      </p>
+      <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
+        {sub}
+      </p>
+      {onClick && (
+        <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
+          Clique para detalhes
+        </span>
+      )}
     </div>
   )
 }
