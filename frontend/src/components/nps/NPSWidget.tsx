@@ -21,6 +21,11 @@ export default function NPSWidget() {
     }
   }, [])
 
+  // Close card on route change
+  useEffect(() => {
+    setShowCard(false)
+  }, [location.pathname])
+
   // Don't show on TV mode
   if (location.pathname === '/tv') return null
 
@@ -54,28 +59,29 @@ export default function NPSWidget() {
   return (
     <div className="relative">
       {/* Star button in header — only shown if not yet voted */}
-      {!submitted && !showCard && (
+      {!submitted && (
         <button
-          onClick={() => setShowCard(true)}
-          className="w-10 h-10 rounded-full flex items-center justify-center transition-transform hover:scale-110 shadow-sm"
+          onClick={() => setShowCard(!showCard)}
+          className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-transform hover:scale-110 shadow-sm"
           style={{
             background: 'var(--color-surface-2)',
-            border: '1px solid var(--border-subtle)',
+            border: `1px solid ${showCard ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
           }}
           title="Avaliar este painel"
+          aria-label="Avaliar este painel"
         >
-          <span className="text-lg">⭐</span>
+          <span className="text-sm sm:text-lg">⭐</span>
         </button>
       )}
 
-      {/* Dropdown card positioned below the button */}
+      {/* Dropdown card — clamped to viewport on mobile, anchored right on desktop */}
       {showCard && (
         <div
-          className="absolute top-full right-0 mt-2 w-72 rounded-xl p-5 z-50"
+          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-72 rounded-2xl p-5 z-50"
           style={{
-            background: 'var(--color-surface-2)',
-            border: '1px solid rgba(0,155,152,0.15)',
-            boxShadow: '0 12px 40px rgba(0,0,0,0.5)',
+            background: 'var(--color-surface-1)',
+            border: '1px solid rgba(0,155,152,0.25)',
+            boxShadow: '0 16px 48px rgba(0,0,0,0.55)',
             animation: 'var(--animate-in)',
           }}
         >

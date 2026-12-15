@@ -37,19 +37,19 @@ export default function EficienciaOperacional() {
   const avgOee = runningMachines.reduce((acc, m) => acc + m.oee, 0) / (runningMachines.length || 1)
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-2">
+    <div className="space-y-5 sm:space-y-6" style={{ animation: 'var(--animate-in)' }}>
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-1">
         <div>
-          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Eficiência Operacional (OEE & Telemetria)
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
             Disponibilidade, performance e sobrecarga de maquinário da Planta CNN
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="w-full sm:w-auto flex flex-wrap items-center gap-2.5">
           <select
-            className="text-xs px-3 py-2 rounded-lg outline-none"
+            className="flex-1 sm:flex-initial text-xs px-3 py-2 rounded-lg outline-none"
             style={{
               background: 'var(--color-surface-2)',
               border: '1px solid var(--border-subtle)',
@@ -64,7 +64,7 @@ export default function EficienciaOperacional() {
             <option value="maintenance">🔴 Em Manutenção</option>
           </select>
           <div
-            className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap"
             style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}
           >
             <span className="realtime-dot" /> Telemetria Ativa
@@ -73,7 +73,7 @@ export default function EficienciaOperacional() {
       </div>
 
       {/* Global Metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         <IoTKPICard
           title="Máquinas Ativas"
           value={`${runningMachines.length}/${machines.length}`}
@@ -102,7 +102,7 @@ export default function EficienciaOperacional() {
       </div>
 
       {/* Machines Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
         {machines
           .filter(m => statusFiltro === 'todas' || m.state === statusFiltro)
           .map(m => (
@@ -130,26 +130,26 @@ function IoTKPICard({
 }) {
   return (
     <div
-      className="card-glass p-4 rounded-xl flex items-center justify-between kpi-card"
+      className="card-glass p-3.5 sm:p-4 rounded-xl flex items-center justify-between gap-2 kpi-card"
       onClick={onClick}
       role="button"
       tabIndex={0}
       onKeyDown={e => e.key === 'Enter' && onClick?.()}
     >
-      <div>
-        <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>
+      <div className="min-w-0">
+        <p className="text-[11px] sm:text-xs font-medium mb-1 leading-tight" style={{ color: 'var(--color-text-muted)' }}>
           {title}
         </p>
-        <p className="text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>
+        <p className="text-xl sm:text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>
           {value}
         </p>
         {onClick && (
-          <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
+          <span className="text-[10px] mt-1.5 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
             Clique para detalhes
           </span>
         )}
       </div>
-      <div className="text-3xl opacity-80">{icon}</div>
+      <div className="text-2xl sm:text-3xl opacity-80 shrink-0">{icon}</div>
     </div>
   )
 }

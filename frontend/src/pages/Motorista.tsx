@@ -21,8 +21,8 @@ export default function Motorista() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050810] flex flex-col items-center justify-center p-4 relative">
-      <div className="mb-4 w-full max-w-[400px] flex items-center justify-between">
+    <div className="min-h-screen min-h-[100dvh] bg-[#050810] flex flex-col items-center justify-start sm:justify-center p-0 sm:p-4 relative">
+      <div className="w-full sm:max-w-[400px] px-4 py-3 sm:px-0 sm:py-0 sm:mb-4 flex items-center justify-between bg-[#050810]">
         <Link
           to="/logistica"
           className="text-xs font-bold px-3.5 py-2 rounded-lg no-underline transition-colors"
@@ -39,9 +39,9 @@ export default function Motorista() {
         </span>
       </div>
 
-      {/* Mobile Interface */}
-      <div className="w-full max-w-[400px] h-[740px] bg-white rounded-[2.5rem] overflow-hidden shadow-2xl relative border-[6px] border-slate-800 flex flex-col">
-        <div className="text-white p-6 pt-10 rounded-b-3xl shadow-md" style={{ backgroundColor: '#009B98' }}>
+      {/* Mobile Interface: Full-bleed native on phones (<640px), device mockup frame on desktop (>=640px) */}
+      <div className="w-full sm:max-w-[400px] flex-1 sm:flex-initial sm:h-[740px] bg-white rounded-t-3xl sm:rounded-[2.5rem] overflow-hidden shadow-2xl relative border-0 sm:border-[6px] sm:border-slate-800 flex flex-col">
+        <div className="text-white p-5 sm:p-6 pt-6 sm:pt-10 rounded-b-3xl shadow-md" style={{ backgroundColor: '#009B98' }}>
           <div className="flex justify-between items-center mb-3">
             <h1 className="text-xl font-bold m-0">Elis Driver App</h1>
             <div className="w-9 h-9 bg-white/20 rounded-full flex items-center justify-center text-sm font-bold">
@@ -52,7 +52,7 @@ export default function Motorista() {
           <p className="text-xs font-mono mt-1 opacity-80">Veículo: FROTA-01 • Planta CNN</p>
         </div>
 
-        <div className="p-6 space-y-5 bg-slate-50 flex-1 flex flex-col">
+        <div className="p-5 sm:p-6 space-y-4 sm:space-y-5 bg-slate-50 flex-1 flex flex-col">
           <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
             <div className="flex justify-between items-center mb-2">
               <span className="text-[11px] font-bold text-slate-500 uppercase">Parada Prioritária</span>

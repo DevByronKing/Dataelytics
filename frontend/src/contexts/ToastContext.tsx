@@ -85,7 +85,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Toast Stack */}
-      <div className="fixed top-4 right-4 z-[200] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none">
+      <div className="fixed inset-x-3 top-3 sm:left-auto sm:right-4 sm:top-4 z-[200] flex flex-col gap-2.5 sm:w-96 max-w-full pointer-events-none">
         {toasts.map(t => {
           const cfg = VARIANT_STYLE[t.variant]
           return (

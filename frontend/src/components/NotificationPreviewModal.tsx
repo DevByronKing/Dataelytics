@@ -269,13 +269,13 @@ export function OmnichannelProvider({ children }: { children: React.ReactNode })
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-1">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-1">
                 <button
                   onClick={() => {
                     navigator.clipboard?.writeText(receipt.mensagem)
                     toast.info('Texto copiado', 'Alerta copiado para a área de transferência.')
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold"
+                  className="px-4 py-2.5 sm:py-2 rounded-lg text-xs font-semibold"
                   style={{
                     background: 'var(--color-surface-3)',
                     color: 'var(--color-text-secondary)',
@@ -286,7 +286,7 @@ export function OmnichannelProvider({ children }: { children: React.ReactNode })
                 </button>
                 <button
                   onClick={() => setReceipt(null)}
-                  className="px-5 py-2 rounded-lg text-xs font-bold text-white"
+                  className="px-5 py-2.5 sm:py-2 rounded-lg text-xs font-bold text-white"
                   style={{ background: 'var(--color-elis-teal)' }}
                 >
                   Concluir

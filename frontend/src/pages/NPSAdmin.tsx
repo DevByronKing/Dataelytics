@@ -42,38 +42,38 @@ export default function NPSAdmin() {
       </h2>
 
       {/* Hero NPS Score */}
-      <div className="card-glass p-8 flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-medium mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+      <div className="card-glass p-5 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div className="w-full md:w-auto text-center md:text-left">
+          <h3 className="text-xs sm:text-sm font-medium mb-1.5 sm:mb-2" style={{ color: 'var(--color-text-secondary)' }}>
             Score NPS (Últimos 30 dias)
           </h3>
-          <p className="font-mono text-6xl font-bold" style={{ color: npsColor }}>
+          <p className="font-mono text-5xl sm:text-6xl font-bold" style={{ color: npsColor }}>
             {data.nps_score}
           </p>
-          <p className="text-xs mt-2" style={{ color: 'var(--color-text-muted)' }}>
+          <p className="text-xs mt-1.5 sm:mt-2" style={{ color: 'var(--color-text-muted)' }}>
             Baseado em {data.total} avaliações
           </p>
         </div>
-        
+
         {/* Breakdown */}
-        <div className="flex gap-4">
-          <div className="text-center p-4 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
-            <span className="text-2xl mb-2 block">😀</span>
-            <p className="font-mono text-xl font-bold" style={{ color: 'var(--color-status-ok)' }}>
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-4 w-full md:w-auto">
+          <div className="text-center p-3 sm:p-4 rounded-xl" style={{ background: 'var(--color-surface-2)' }}>
+            <span className="text-xl sm:text-2xl mb-1.5 sm:mb-2 block">😀</span>
+            <p className="font-mono text-lg sm:text-xl font-bold" style={{ color: 'var(--color-status-ok)' }}>
               {data.promotores}
             </p>
             <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>Promotores</p>
           </div>
-          <div className="text-center p-4 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
-            <span className="text-2xl mb-2 block">😐</span>
-            <p className="font-mono text-xl font-bold" style={{ color: 'var(--color-status-warning)' }}>
+          <div className="text-center p-3 sm:p-4 rounded-xl" style={{ background: 'var(--color-surface-2)' }}>
+            <span className="text-xl sm:text-2xl mb-1.5 sm:mb-2 block">😐</span>
+            <p className="font-mono text-lg sm:text-xl font-bold" style={{ color: 'var(--color-status-warning)' }}>
               {data.neutros}
             </p>
             <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>Neutros</p>
           </div>
-          <div className="text-center p-4 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
-            <span className="text-2xl mb-2 block">☹️</span>
-            <p className="font-mono text-xl font-bold" style={{ color: 'var(--color-status-danger)' }}>
+          <div className="text-center p-3 sm:p-4 rounded-xl" style={{ background: 'var(--color-surface-2)' }}>
+            <span className="text-xl sm:text-2xl mb-1.5 sm:mb-2 block">☹️</span>
+            <p className="font-mono text-lg sm:text-xl font-bold" style={{ color: 'var(--color-status-danger)' }}>
               {data.detratores}
             </p>
             <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>Detratores</p>
@@ -82,7 +82,7 @@ export default function NPSAdmin() {
       </div>
 
       {/* Comentários Recentes */}
-      <div className="card-glass p-6">
+      <div className="card-glass p-4 sm:p-6">
         <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-secondary)' }}>
           💬 Últimos Comentários
         </h3>
@@ -91,15 +91,15 @@ export default function NPSAdmin() {
         ) : (
           <div className="space-y-3">
             {data.comentarios?.map((c, i) => (
-              <div key={i} className="p-4 rounded-lg flex items-start gap-3" style={{ background: 'var(--color-surface-2)' }}>
-                <span className="text-xl">
+              <div key={i} className="p-3.5 sm:p-4 rounded-xl flex items-start gap-3" style={{ background: 'var(--color-surface-2)' }}>
+                <span className="text-xl shrink-0">
                   {c.nota >= 9 ? '😀' : c.nota >= 7 ? '😐' : '☹️'}
                 </span>
-                <div>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--color-text-primary)' }}>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-sm leading-relaxed break-words" style={{ color: 'var(--color-text-primary)' }}>
                     "{c.comentario}"
                   </p>
-                  <p className="text-[10px] mt-2 font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                  <p className="text-[10px] mt-2 font-mono leading-normal" style={{ color: 'var(--color-text-muted)' }}>
                     {new Date(c.created_at).toLocaleString('pt-BR')} • Página: {c.pagina} • Nota: {c.nota}
                   </p>
                 </div>

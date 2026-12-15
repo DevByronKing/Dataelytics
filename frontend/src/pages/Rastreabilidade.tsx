@@ -183,23 +183,23 @@ export default function Rastreabilidade() {
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
         <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
+          <h2 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Rastreabilidade RFID da Planta
           </h2>
           <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
             Pipeline em tempo real — visão do enxoval por setor
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
           <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
-          
+
           {/* Toggle de Visão */}
-          <div className="flex rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-1 sm:flex-initial rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-subtle)' }}>
             <button
               onClick={() => setViewMode('gestor')}
-              className="px-4 py-2 text-xs font-bold transition-all"
+              className="flex-1 sm:flex-initial px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap"
               style={{
                 background: viewMode === 'gestor' ? 'var(--color-elis-teal)' : 'var(--color-surface-2)',
                 color: viewMode === 'gestor' ? 'white' : 'var(--color-text-muted)',
@@ -209,7 +209,7 @@ export default function Rastreabilidade() {
             </button>
             <button
               onClick={() => setViewMode('expedidor')}
-              className="px-4 py-2 text-xs font-bold transition-all"
+              className="flex-1 sm:flex-initial px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap"
               style={{
                 background: viewMode === 'expedidor' ? '#f59e0b' : 'var(--color-surface-2)',
                 color: viewMode === 'expedidor' ? 'white' : 'var(--color-text-muted)',
@@ -218,20 +218,22 @@ export default function Rastreabilidade() {
               🚚 Expedidor
             </button>
           </div>
+
           {/* Indicador de leitura RFID */}
           <div className="flex items-center gap-2 px-3 py-2 rounded-lg" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
             <div
-              className="w-2.5 h-2.5 rounded-full transition-all duration-300"
+              className="w-2.5 h-2.5 rounded-full transition-all duration-300 shrink-0"
               style={{
                 background: pulse ? '#10b981' : 'rgba(16,185,129,0.3)',
                 boxShadow: pulse ? '0 0 8px #10b981' : 'none',
               }}
             />
-            <span className="text-xs font-mono font-medium" style={{ color: 'var(--color-text-secondary)' }}>
+            <span className="text-xs font-mono font-medium whitespace-nowrap" style={{ color: 'var(--color-text-secondary)' }}>
               RFID • {time.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </span>
           </div>
-          <div className="px-3 py-2 rounded-lg text-xs font-bold" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)', border: '1px solid rgba(0,155,152,0.3)' }}>
+
+          <div className="px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)', border: '1px solid rgba(0,155,152,0.3)' }}>
             {totalNaPlanta.toLocaleString('pt-BR')} peças na planta
           </div>
         </div>
@@ -243,11 +245,11 @@ export default function Rastreabilidade() {
       {viewMode === 'expedidor' && (
         <div style={{ animation: 'var(--animate-in)' }}>
           {/* Banner orientativo */}
-          <div className="flex items-center gap-3 p-4 rounded-xl mb-4" style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)' }}>
-            <span className="text-2xl">🚚</span>
+          <div className="flex items-start sm:items-center gap-3 p-3.5 sm:p-4 rounded-xl mb-4" style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)' }}>
+            <span className="text-2xl shrink-0">🚚</span>
             <div>
-              <p className="text-sm font-bold" style={{ color: '#f59e0b' }}>Painel do Expedidor — Verificação de Carga (Regra 94%)</p>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>Confira se há peças suficientes disponíveis antes de liberar o caminhão. Mínimo: 94% do contrato.</p>
+              <p className="text-xs sm:text-sm font-bold" style={{ color: '#f59e0b' }}>Painel do Expedidor — Verificação de Carga (Regra 94%)</p>
+              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--color-text-muted)' }}>Confira se há peças suficientes disponíveis antes de liberar o caminhão. Mínimo: 94% do contrato.</p>
             </div>
           </div>
 
@@ -272,22 +274,22 @@ export default function Rastreabilidade() {
                   style={{ border: `2px solid ${statusBorder}`, background: statusBg }}
                 >
                   {/* Status Banner */}
-                  <div className="px-4 py-2 flex items-center justify-between" style={{ background: statusColor + '22' }}>
-                    <span className="text-xs font-extrabold tracking-wider" style={{ color: statusColor }}>
+                  <div className="px-4 py-2 flex items-center justify-between gap-2" style={{ background: statusColor + '22' }}>
+                    <span className="text-[11px] sm:text-xs font-extrabold tracking-wider" style={{ color: statusColor }}>
                       {statusLabel}
                     </span>
                     {jaConfirmado && (
-                      <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                      <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--color-text-muted)' }}>
                         {cargas[lote.id].horario}
                       </span>
                     )}
                   </div>
 
-                  <div className="p-5">
+                  <div className="p-4 sm:p-5">
                     {/* Cliente */}
                     <button
                       onClick={() => setSelectedClient(lote.cliente)}
-                      className="font-bold text-lg text-left hover:underline mb-1 block"
+                      className="font-bold text-base sm:text-lg text-left hover:underline mb-1 block"
                       style={{ color: 'var(--color-text-primary)' }}
                     >
                       {lote.cliente}
@@ -297,24 +299,24 @@ export default function Rastreabilidade() {
                     </p>
 
                     {/* Números grandes */}
-                    <div className="grid grid-cols-3 gap-3 mb-4">
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
                       <div className="text-center">
                         <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Disponível</p>
-                        <p className="text-2xl font-mono font-extrabold" style={{ color: statusColor }}>
+                        <p className="text-xl sm:text-2xl font-mono font-extrabold" style={{ color: statusColor }}>
                           {lote.disponivel.toLocaleString('pt-BR')}
                         </p>
                         <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>peças</p>
                       </div>
                       <div className="text-center">
-                        <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Mínimo (94%)</p>
-                        <p className="text-2xl font-mono font-extrabold" style={{ color: 'var(--color-text-secondary)' }}>
+                        <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Mín. (94%)</p>
+                        <p className="text-xl sm:text-2xl font-mono font-extrabold" style={{ color: 'var(--color-text-secondary)' }}>
                           {minimo.toLocaleString('pt-BR')}
                         </p>
                         <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>peças</p>
                       </div>
                       <div className="text-center">
                         <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Contrato</p>
-                        <p className="text-2xl font-mono font-extrabold" style={{ color: 'var(--color-text-secondary)' }}>
+                        <p className="text-xl sm:text-2xl font-mono font-extrabold" style={{ color: 'var(--color-text-secondary)' }}>
                           {lote.meta_expedicao_pcs.toLocaleString('pt-BR')}
                         </p>
                         <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>peças</p>
@@ -328,25 +330,23 @@ export default function Rastreabilidade() {
                         <span className="font-mono font-bold" style={{ color: statusColor }}>{pct.toFixed(1)}%</span>
                       </div>
                       <div className="w-full h-4 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                        {/* Barra de fundo cinza até 100% */}
                         <div className="relative h-full">
                           <div
                             className="absolute inset-y-0 left-0 rounded-full transition-all duration-700"
                             style={{ width: `${Math.min(100, pct)}%`, background: statusColor, boxShadow: `0 0 10px ${statusColor}88` }}
                           />
-                          {/* Marcador de 94% */}
                           <div className="absolute inset-y-0" style={{ left: '94%', width: '2px', background: 'rgba(255,255,255,0.5)' }} />
                         </div>
                       </div>
-                      <div className="flex justify-between text-[9px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                        <span>0</span>
-                        <span style={{ marginLeft: '88%' }}>94%</span>
+                      <div className="flex justify-between text-[9px] mt-0.5 pr-[4%]" style={{ color: 'var(--color-text-muted)' }}>
+                        <span>0%</span>
+                        <span>Meta 94%</span>
                       </div>
                     </div>
 
                     {/* Faltam X peças */}
                     {!isGo && !jaConfirmado && (
-                      <div className="text-xs text-center py-1.5 rounded-lg mb-3" style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>
+                      <div className="text-xs text-center py-1.5 px-2 rounded-lg mb-3" style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>
                         ⏳ Faltam <strong>{faltam.toLocaleString('pt-BR')} peças</strong> para atingir 94%
                         {lote.dobrando > 0 && (
                           <span style={{ color: 'var(--color-text-muted)' }}> ({lote.dobrando} pçs na dobragem)</span>
@@ -366,7 +366,7 @@ export default function Rastreabilidade() {
                             `${lote.disponivel} peças conferidas (≥94% do contrato ${lote.contrato}).`
                           )
                         }}
-                        className="w-full py-3 rounded-xl font-extrabold text-sm transition-all"
+                        className="w-full py-3 rounded-xl font-extrabold text-xs sm:text-sm transition-all"
                         style={{
                           background: isGo ? '#10b981' : 'rgba(255,255,255,0.05)',
                           color: isGo ? 'white' : 'var(--color-text-muted)',
@@ -377,7 +377,7 @@ export default function Rastreabilidade() {
                         {isGo ? '✅ Confirmar Liberação de Carga' : '🔒 Aguardando peças...'}
                       </button>
                     ) : (
-                      <div className="w-full py-3 rounded-xl text-center text-sm font-bold" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
+                      <div className="w-full py-3 rounded-xl text-center text-xs sm:text-sm font-bold" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
                         🚚 Carga liberada às {cargas[lote.id].horario}
                       </div>
                     )}
@@ -390,156 +390,233 @@ export default function Rastreabilidade() {
       )}
 
       {/* Pipeline Visual — Totais da Planta (Visão Gestor) */}
-      {viewMode === 'gestor' && <div className="card-glass p-6" style={{ animation: 'var(--animate-in)' }}>
-        <h3 className="text-sm font-semibold mb-5 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
-          🏭 Visão Geral da Planta — Fluxo Total por Setor
-        </h3>
-        <div className="flex items-stretch gap-0 overflow-x-auto pb-1">
-          {STAGES.map((stage, i) => {
-            const val = totals[stage.key]
-            const pct = totalNaPlanta > 0 ? (val / totalNaPlanta) * 100 : 0
-            return (
-              <div key={stage.key} className="flex items-center flex-1 min-w-[120px]">
-                <button
-                  onClick={() => setSelectedStageFilter(selectedStageFilter === stage.key ? 'todos' : stage.key)}
-                  className={`flex-1 flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition-all hover:scale-[1.02] cursor-pointer ${selectedStageFilter === stage.key ? 'scale-[1.03]' : ''}`}
-                  style={{
-                    background: selectedStageFilter === stage.key ? stage.bg : 'rgba(255,255,255,0.02)',
-                    borderColor: selectedStageFilter === stage.key ? stage.color : 'var(--border-subtle)',
-                    boxShadow: selectedStageFilter === stage.key ? `0 0 20px ${stage.color}44` : 'none',
-                  }}
-                >
-                  <span className="text-2xl">{stage.icon}</span>
-                  <span className="text-[11px] font-bold text-center leading-tight" style={{ color: 'var(--color-text-muted)' }}>
-                    {stage.label}
-                  </span>
-                  <span className="text-xl font-mono font-extrabold" style={{ color: stage.color }}>
-                    {val.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                    pçs • {pct.toFixed(1)}%
-                  </span>
-                  {/* Barra de volume */}
-                  <div className="w-full h-1.5 rounded-full overflow-hidden mt-1" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                    <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: stage.color }} />
-                  </div>
-                </button>
-                {/* Seta de fluxo */}
-                {i < STAGES.length - 1 && (
-                  <div className="flex flex-col items-center px-1" style={{ color: 'var(--color-text-muted)' }}>
-                    <span className="text-xl">→</span>
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
-        {selectedStageFilter !== 'todos' && (
-          <button
-            onClick={() => setSelectedStageFilter('todos')}
-            className="mt-4 text-xs px-3 py-1.5 rounded-lg transition-colors"
-            style={{ background: 'var(--color-surface-3)', color: 'var(--color-text-muted)', border: '1px solid var(--border-subtle)' }}
-          >
-            ✕ Limpar filtro — ver todos os clientes
-          </button>
-        )}
-      </div>}
-
-      {/* Tabela por Cliente (Visão Gestor) */}
-      {viewMode === 'gestor' && <div className="card-glass overflow-hidden" style={{ animation: 'var(--animate-in)' }}>
-        <div className="flex items-center justify-between p-4 border-b border-white/5">
-          <h3 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
-            📋 Rastreabilidade por Cliente
-            <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}>
-              {filtered.length} contratos
-            </span>
+      {viewMode === 'gestor' && (
+        <div className="card-glass p-4 sm:p-6" style={{ animation: 'var(--animate-in)' }}>
+          <h3 className="text-sm font-semibold mb-4 sm:mb-5 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
+            🏭 Visão Geral da Planta — Fluxo Total por Setor
           </h3>
-          <div className="text-xs flex items-center gap-1" style={{ color: 'var(--color-text-muted)' }}>
-            <span className={`w-2 h-2 rounded-full ${pulse ? 'bg-green-400' : 'bg-green-400/30'} transition-all`} />
-            Portais RFID ativos
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-white/5">
-                <th className="text-left p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                  Cliente / Contrato
-                </th>
-                {STAGES.map(s => (
-                  <th key={s.key} className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: s.color }}>
-                    {s.icon} {s.label}
-                  </th>
-                ))}
-                <th className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                  Progresso (Meta)
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((lote, i) => {
-                const pctPronto = lote.meta_expedicao_pcs > 0 ? (lote.disponivel / lote.meta_expedicao_pcs) * 100 : 0
-                const isReady = pctPronto >= 94
-                const isRisk = pctPronto < 60
-
-                return (
-                  <tr
-                    key={lote.id}
-                    className="border-b border-white/5 hover:bg-white/2 transition-colors"
-                    style={{ background: i % 2 === 0 ? 'rgba(255,255,255,0.01)' : 'transparent' }}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-stretch gap-2.5 lg:gap-0">
+            {STAGES.map((stage, i) => {
+              const val = totals[stage.key]
+              const pct = totalNaPlanta > 0 ? (val / totalNaPlanta) * 100 : 0
+              const isLast = i === STAGES.length - 1
+              return (
+                <div
+                  key={stage.key}
+                  className={`flex items-center lg:flex-1 lg:min-w-[120px] ${isLast ? 'col-span-2 sm:col-span-1' : ''}`}
+                >
+                  <button
+                    onClick={() => setSelectedStageFilter(selectedStageFilter === stage.key ? 'todos' : stage.key)}
+                    className={`w-full flex-1 flex flex-col items-center gap-1.5 sm:gap-2 p-3 sm:p-4 rounded-2xl border-2 transition-all hover:scale-[1.02] cursor-pointer ${selectedStageFilter === stage.key ? 'scale-[1.02]' : ''}`}
+                    style={{
+                      background: selectedStageFilter === stage.key ? stage.bg : 'rgba(255,255,255,0.02)',
+                      borderColor: selectedStageFilter === stage.key ? stage.color : 'var(--border-subtle)',
+                      boxShadow: selectedStageFilter === stage.key ? `0 0 20px ${stage.color}44` : 'none',
+                    }}
                   >
-                    <td className="p-4">
+                    <span className="text-xl sm:text-2xl">{stage.icon}</span>
+                    <span className="text-[11px] font-bold text-center leading-tight" style={{ color: 'var(--color-text-muted)' }}>
+                      {stage.label}
+                    </span>
+                    <span className="text-lg sm:text-xl font-mono font-extrabold" style={{ color: stage.color }}>
+                      {val.toLocaleString('pt-BR')}
+                    </span>
+                    <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                      pçs • {pct.toFixed(1)}%
+                    </span>
+                    <div className="w-full h-1.5 rounded-full overflow-hidden mt-1" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                      <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: stage.color }} />
+                    </div>
+                  </button>
+                  {i < STAGES.length - 1 && (
+                    <div className="hidden lg:flex flex-col items-center px-1" style={{ color: 'var(--color-text-muted)' }}>
+                      <span className="text-xl">→</span>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {selectedStageFilter !== 'todos' && (
+            <button
+              onClick={() => setSelectedStageFilter('todos')}
+              className="mt-4 text-xs px-3 py-1.5 rounded-lg transition-colors"
+              style={{ background: 'var(--color-surface-3)', color: 'var(--color-text-muted)', border: '1px solid var(--border-subtle)' }}
+            >
+              ✕ Limpar filtro — ver todos os clientes
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Rastreabilidade por Cliente (Visão Gestor): Mobile Cards (<md) + Desktop Matrix (>=md) */}
+      {viewMode === 'gestor' && (
+        <div className="card-glass overflow-hidden" style={{ animation: 'var(--animate-in)' }}>
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 border-b border-white/5">
+            <h3 className="text-sm font-semibold flex items-center gap-2 m-0" style={{ color: 'var(--color-text-secondary)' }}>
+              📋 Rastreabilidade por Cliente
+              <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}>
+                {filtered.length} contratos
+              </span>
+            </h3>
+            <div className="text-xs flex items-center gap-1.5" style={{ color: 'var(--color-text-muted)' }}>
+              <span className={`w-2 h-2 rounded-full ${pulse ? 'bg-green-400' : 'bg-green-400/30'} transition-all`} />
+              Portais RFID ativos
+            </div>
+          </div>
+
+          {/* MOBILE RFID CONTRACT CARDS (< 768px) */}
+          <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {filtered.map(lote => {
+              const pctPronto = lote.meta_expedicao_pcs > 0 ? (lote.disponivel / lote.meta_expedicao_pcs) * 100 : 0
+              const isReady = pctPronto >= 94
+              const isRisk = pctPronto < 60
+              const barClr = isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b'
+
+              return (
+                <div key={lote.id} className="p-3.5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
                       <button
                         onClick={() => setSelectedClient(lote.cliente)}
-                        className="font-bold text-left hover:underline transition-colors"
+                        className="font-bold text-sm text-left hover:underline"
                         style={{ color: 'var(--color-text-primary)' }}
                       >
                         {lote.cliente}
                       </button>
                       <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                        {lote.contrato} • última leitura: {lote.ultima_leitura}
+                        {lote.contrato} • leitura {lote.ultima_leitura}
                       </p>
-                    </td>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="font-mono font-extrabold text-sm block" style={{ color: barClr }}>
+                        {pctPronto.toFixed(1)}%
+                      </span>
+                      <span className="text-[10px] font-bold" style={{ color: barClr }}>
+                        {isReady ? '✅ Pronto' : isRisk ? '⚠️ Risco' : '⏳ Em fluxo'}
+                      </span>
+                    </div>
+                  </div>
 
-                    {STAGES.map(stage => (
-                      <td key={stage.key} className="p-2 text-center">
-                        <StageCell kg={lote[stage.key]} totalMeta={lote.meta_expedicao_pcs} stage={stage} />
-                      </td>
-                    ))}
-
-                    <td className="p-4">
-                      <div className="flex flex-col items-center gap-2 min-w-[120px]">
-                        {/* Barra geral */}
-                        <div className="w-full h-3 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                          <div
-                            className="h-full rounded-full transition-all duration-700"
-                            style={{
-                              width: `${Math.min(100, pctPronto)}%`,
-                              background: isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b',
-                              boxShadow: isReady ? '0 0 8px rgba(16,185,129,0.6)' : isRisk ? '0 0 8px rgba(239,68,68,0.6)' : 'none',
-                            }}
-                          />
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-sm" style={{ color: isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b' }}>
-                            {pctPronto.toFixed(1)}%
+                  <div className="grid grid-cols-5 gap-1.5 text-center">
+                    {STAGES.map(st => {
+                      const v = lote[st.key]
+                      return (
+                        <div
+                          key={st.key}
+                          className="p-1.5 rounded-lg flex flex-col items-center justify-center"
+                          style={{ background: v > 0 ? st.bg : 'var(--color-surface-2)' }}
+                        >
+                          <span className="text-xs">{st.icon}</span>
+                          <span
+                            className="font-mono text-[11px] font-bold mt-0.5"
+                            style={{ color: v > 0 ? st.color : 'var(--color-text-muted)' }}
+                          >
+                            {v}
                           </span>
-                          {isReady && <span className="text-[10px] font-bold text-green-400">✅ Pronto</span>}
-                          {isRisk && <span className="text-[10px] font-bold text-red-400 animate-pulse">⚠️ Risco</span>}
                         </div>
-                        <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-                          {lote.disponivel.toLocaleString('pt-BR')} / {lote.meta_expedicao_pcs.toLocaleString('pt-BR')} peças
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+                      )
+                    })}
+                  </div>
+
+                  <div>
+                    <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.06)' }}>
+                      <div
+                        className="h-full rounded-full transition-all duration-700"
+                        style={{ width: `${Math.min(100, pctPronto)}%`, background: barClr }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[10px] mt-1 font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                      <span>Disponível: {lote.disponivel.toLocaleString('pt-BR')} pçs</span>
+                      <span>Meta: {lote.meta_expedicao_pcs.toLocaleString('pt-BR')} pçs</span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* DESKTOP RFID MATRIX (>= 768px) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/5">
+                  <th className="text-left p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
+                    Cliente / Contrato
+                  </th>
+                  {STAGES.map(s => (
+                    <th key={s.key} className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: s.color }}>
+                      {s.icon} {s.label}
+                    </th>
+                  ))}
+                  <th className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
+                    Progresso (Meta)
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((lote, i) => {
+                  const pctPronto = lote.meta_expedicao_pcs > 0 ? (lote.disponivel / lote.meta_expedicao_pcs) * 100 : 0
+                  const isReady = pctPronto >= 94
+                  const isRisk = pctPronto < 60
+
+                  return (
+                    <tr
+                      key={lote.id}
+                      className="border-b border-white/5 hover:bg-white/2 transition-colors"
+                      style={{ background: i % 2 === 0 ? 'rgba(255,255,255,0.01)' : 'transparent' }}
+                    >
+                      <td className="p-4">
+                        <button
+                          onClick={() => setSelectedClient(lote.cliente)}
+                          className="font-bold text-left hover:underline transition-colors"
+                          style={{ color: 'var(--color-text-primary)' }}
+                        >
+                          {lote.cliente}
+                        </button>
+                        <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                          {lote.contrato} • última leitura: {lote.ultima_leitura}
+                        </p>
+                      </td>
+
+                      {STAGES.map(stage => (
+                        <td key={stage.key} className="p-2 text-center">
+                          <StageCell kg={lote[stage.key]} totalMeta={lote.meta_expedicao_pcs} stage={stage} />
+                        </td>
+                      ))}
+
+                      <td className="p-4">
+                        <div className="flex flex-col items-center gap-2 min-w-[120px]">
+                          <div className="w-full h-3 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                            <div
+                              className="h-full rounded-full transition-all duration-700"
+                              style={{
+                                width: `${Math.min(100, pctPronto)}%`,
+                                background: isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b',
+                                boxShadow: isReady ? '0 0 8px rgba(16,185,129,0.6)' : isRisk ? '0 0 8px rgba(239,68,68,0.6)' : 'none',
+                              }}
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-sm" style={{ color: isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b' }}>
+                              {pctPronto.toFixed(1)}%
+                            </span>
+                            {isReady && <span className="text-[10px] font-bold text-green-400">✅ Pronto</span>}
+                            {isRisk && <span className="text-[10px] font-bold text-red-400 animate-pulse">⚠️ Risco</span>}
+                          </div>
+                          <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
+                            {lote.disponivel.toLocaleString('pt-BR')} / {lote.meta_expedicao_pcs.toLocaleString('pt-BR')} peças
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-      </div>}
+      )}
 
       {/* Nota de arquitetura */}
       <div className="card-glass p-4 flex items-start gap-3 border-l-4" style={{ borderLeftColor: 'var(--color-elis-teal)' }}>

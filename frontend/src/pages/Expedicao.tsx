@@ -156,11 +156,11 @@ export default function Expedicao() {
   }
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }} id="expedicao-view">
+    <div className="space-y-5 sm:space-y-6" style={{ animation: 'var(--animate-in)' }} id="expedicao-view">
       {/* Header & Actions */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 sm:gap-4">
         <div>
-          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Farol da Expedição
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
@@ -168,12 +168,12 @@ export default function Expedicao() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
           <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
 
           <button
             onClick={() => setShowIngestion(true)}
-            className="px-3.5 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center gap-1.5"
+            className="flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-elis-teal)',
@@ -201,7 +201,7 @@ export default function Expedicao() {
               )
               toast.info('Planilha exportada', 'Programação de expedição salva em .xlsx.')
             }}
-            className="px-3 py-2 rounded-lg text-xs font-semibold transition-transform hover:scale-105"
+            className="px-3 py-2 rounded-lg text-xs font-semibold transition-transform hover:scale-105 whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-text-secondary)',
@@ -213,7 +213,7 @@ export default function Expedicao() {
 
           <button
             onClick={() => setIsModalRotaOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white shadow-lg transition-transform hover:scale-105"
+            className="w-full sm:w-auto justify-center flex items-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-lg text-xs font-bold text-white shadow-lg transition-transform hover:scale-105"
             style={{ background: 'var(--color-elis-teal-dark)', boxShadow: '0 4px 14px rgba(0, 155, 152, 0.35)' }}
           >
             ➕ Rota Avulsa (Inteligente)
@@ -224,19 +224,19 @@ export default function Expedicao() {
       {/* Dynamic SLA Alert Banner */}
       {atrasadosReais.length > 0 && (
         <div
-          className="rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+          className="rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
           style={{
             background: 'rgba(239,68,68,0.1)',
             border: '1px solid rgba(239,68,68,0.25)',
           }}
         >
-          <div className="flex items-center gap-3">
-            <span className="text-2xl">⚠️</span>
+          <div className="flex items-start sm:items-center gap-3">
+            <span className="text-2xl shrink-0">⚠️</span>
             <div>
-              <p className="text-sm font-bold" style={{ color: 'var(--color-status-danger)' }}>
+              <p className="text-xs sm:text-sm font-bold" style={{ color: 'var(--color-status-danger)' }}>
                 {atrasadosReais.length} expedição(ões) fora da janela contratual!
               </p>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
+              <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
                 Clientes impactados:{' '}
                 <strong>{atrasadosReais.slice(0, 3).map(e => e.cliente).join(', ')}</strong>
                 {atrasadosReais.length > 3 ? ` e +${atrasadosReais.length - 3}` : ''} — risco de quebra de SLA
@@ -283,7 +283,7 @@ export default function Expedicao() {
                 media_url: chartUrl,
               })
             }}
-            className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-lg text-xs font-bold transition-transform hover:scale-105 shadow-lg disabled:opacity-50 shrink-0"
+            className="w-full sm:w-auto justify-center flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-lg text-xs font-bold transition-transform hover:scale-105 shadow-lg disabled:opacity-50 shrink-0"
             style={{ background: '#ef4444', color: 'white' }}
           >
             <span>📲</span>
@@ -298,19 +298,197 @@ export default function Expedicao() {
         <FilterCard label="No Prazo" value={stats.no_prazo} color="var(--color-status-ok)" onClick={() => setActiveModal('no_prazo')} />
         <FilterCard label="Próximos (≤30m)" value={stats.proximos} color="var(--color-status-warning)" onClick={() => setActiveModal('proximo')} />
         <FilterCard label="Atrasados" value={stats.atrasados} color="var(--color-status-danger)" onClick={() => setActiveModal('atrasados')} />
-        <FilterCard label="Concluídos" value={stats.concluidos} color="var(--color-elis-teal)" onClick={() => setActiveModal('expedidos')} />
+        <FilterCard label="Concluídos" value={stats.concluidos} color="var(--color-elis-teal)" className="col-span-2 md:col-span-1" onClick={() => setActiveModal('expedidos')} />
       </div>
 
-      {/* Main Table */}
+      {/* Main Dock Schedule: Mobile Operational Cards (<md) + Desktop Table (>=md) */}
       <div className="card-glass overflow-hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 border-b border-white/5 gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 sm:p-4 border-b border-white/5 gap-3">
           <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
             🚚 Programação Diária de Doca
           </h3>
           <FilterBar filters={filterConfigs} />
         </div>
 
-        <div className="flex">
+        {/* MOBILE OPERATIONAL CARD VIEW (< 768px) */}
+        <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          {loading ? (
+            <div className="text-center py-8 text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              Sincronizando programação...
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="text-center py-8 text-xs px-4" style={{ color: 'var(--color-text-muted)' }}>
+              Nenhuma expedição encontrada para os filtros selecionados.
+            </div>
+          ) : (
+            filtered.map(exp => {
+              const cfg = STATUS_CONFIG[exp.status] || STATUS_CONFIG.pendente
+              const coletadoD1 = exp.coletado_d1_kg || exp.peso_previsto_kg || 0
+              const indiceD1 = exp.indice_d1_pct ?? 100
+              const isRuleBroken = Boolean(exp.quebra_regra_d1)
+              const isRotaAvulsa = Boolean(exp.observacoes?.includes('[ROTA_AVULSA]'))
+              const turnoLabel = exp.turno === 'manha' ? 'Manhã' : exp.turno === 'tarde' ? 'Tarde' : 'Noite'
+
+              return (
+                <div
+                  key={exp.id}
+                  className="p-3.5 space-y-2.5"
+                  style={{
+                    background: cfg.bg,
+                    borderLeft:
+                      exp.status === 'atrasado'
+                        ? '3px solid var(--color-status-danger)'
+                        : exp.status === 'proximo'
+                        ? '3px solid var(--color-status-warning)'
+                        : '3px solid transparent',
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <button
+                        onClick={() => setSelectedClientForModal(exp.cliente)}
+                        className="font-bold text-sm text-left hover:underline leading-snug block"
+                        style={{ color: 'var(--color-text-primary)' }}
+                      >
+                        {exp.cliente}
+                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className="text-[11px] capitalize" style={{ color: 'var(--color-text-muted)' }}>
+                          Turno: {turnoLabel}
+                        </span>
+                        {isRotaAvulsa && (
+                          <span
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                            style={{ background: 'rgba(59,130,246,0.16)', color: 'var(--color-status-info)' }}
+                          >
+                            🚛 Rota Avulsa
+                          </span>
+                        )}
+                        {isRuleBroken && (
+                          <button
+                            onClick={() => setOpenD1PopoverId(openD1PopoverId === exp.id ? null : exp.id)}
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1"
+                            style={{ background: 'var(--color-status-danger)', color: 'white' }}
+                          >
+                            ⚠️ D-1 ({indiceD1.toFixed(0)}%)
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full shrink-0"
+                      style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
+                    >
+                      <span className={`status-dot ${cfg.dot}`} />
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+                        {cfg.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Inline Expandable D-1 Details on Mobile (never clips!) */}
+                  {isRuleBroken && openD1PopoverId === exp.id && (
+                    <div
+                      className="p-3 rounded-xl text-xs space-y-2"
+                      style={{
+                        background: 'var(--color-surface-2)',
+                        border: '1px solid var(--color-status-danger)',
+                      }}
+                    >
+                      <div className="flex justify-between items-center font-bold text-red-400">
+                        <span>Alerta Regra 94% (Débito D-1)</span>
+                        <button onClick={() => setOpenD1PopoverId(null)} className="opacity-70 px-1">
+                          ✕
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div>
+                          <span style={{ color: 'var(--color-text-muted)' }}>Demanda c/ D-1: </span>
+                          <strong className="font-mono">{Math.round(coletadoD1).toLocaleString('pt-BR')} kg</strong>
+                        </div>
+                        <div>
+                          <span style={{ color: 'var(--color-text-muted)' }}>Programado D0: </span>
+                          <strong className="font-mono">{(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg</strong>
+                        </div>
+                      </div>
+                      <button
+                        className="w-full py-2 rounded-lg text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                        style={{ background: '#25D366' }}
+                        onClick={() => {
+                          setOpenD1PopoverId(null)
+                          const msg =
+                            `🚨 *ALERTA DATAELYTICS — Quebra de Regra D-1 (<94%)*\n\n` +
+                            `📋 *Cliente:* ${exp.cliente}\n` +
+                            `⏰ *Janela:* ${exp.horario_planejado?.slice(0, 5)}\n` +
+                            `📦 Demanda acumulada D-1: *${Math.round(coletadoD1).toLocaleString('pt-BR')} kg*\n` +
+                            `🚚 Programado hoje: *${(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg*\n` +
+                            `⚠️ *Cobertura: ${indiceD1.toFixed(1)}%* (Meta ≥ 94%)\n\n` +
+                            `_Verificar complemento na dobragem antes da liberação do veículo._`
+
+                          dispatchAlert({
+                            titulo: `Alerta Regra D-1 — ${exp.cliente}`,
+                            mensagem: msg,
+                            cliente: exp.cliente,
+                            expedicao_id: exp.id,
+                            tipo: 'proximo_limite',
+                          })
+                        }}
+                      >
+                        <span>📲</span> Notificar Supervisão
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl text-center" style={{ background: 'var(--color-surface-2)' }}>
+                    <div>
+                      <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>Planejado</p>
+                      <p className="font-mono text-xs font-bold mt-0.5">{exp.horario_planejado?.slice(0, 5)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>Realizado</p>
+                      <p
+                        className="font-mono text-xs font-bold mt-0.5"
+                        style={{ color: exp.horario_real ? 'var(--color-elis-teal)' : 'var(--color-text-muted)' }}
+                      >
+                        {exp.horario_real?.slice(0, 5) || '—'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>Volume</p>
+                      <p className="font-mono text-xs font-bold mt-0.5">
+                        {(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg
+                      </p>
+                    </div>
+                  </div>
+
+                  {exp.status !== 'concluido' ? (
+                    <button
+                      onClick={() => handleConcluir(exp.id, exp.cliente, exp.peso_previsto_kg)}
+                      className="w-full text-xs py-2.5 rounded-xl font-bold transition-all active:scale-98 shadow-md"
+                      style={{
+                        background:
+                          exp.status === 'atrasado' || exp.status === 'proximo'
+                            ? 'var(--color-verde-sustentavel-dark)'
+                            : 'var(--color-elis-teal)',
+                        color: 'white',
+                      }}
+                    >
+                      ✅ CONCLUIR EXPEDIÇÃO
+                    </button>
+                  ) : (
+                    <div className="text-center py-1 text-xs font-semibold" style={{ color: 'var(--color-status-ok)' }}>
+                      ✓ Expedido com sucesso
+                    </div>
+                  )}
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* DESKTOP TABLE VIEW (>= 768px) */}
+        <div className="hidden md:flex">
           <div className="flex-1 overflow-auto" style={{ maxHeight: '60vh' }}>
             <table className="data-table">
               <thead>
@@ -338,12 +516,13 @@ export default function Expedicao() {
                     </td>
                   </tr>
                 ) : (
-                  filtered.map(exp => {
+                  filtered.map((exp, rowIdx) => {
                     const cfg = STATUS_CONFIG[exp.status] || STATUS_CONFIG.pendente
                     const coletadoD1 = exp.coletado_d1_kg || exp.peso_previsto_kg || 0
                     const indiceD1 = exp.indice_d1_pct ?? 100
                     const isRuleBroken = Boolean(exp.quebra_regra_d1)
                     const isRotaAvulsa = Boolean(exp.observacoes?.includes('[ROTA_AVULSA]'))
+                    const dropDownInsteadOfUp = rowIdx < 2
 
                     return (
                       <tr
@@ -399,7 +578,7 @@ export default function Expedicao() {
 
                                 {openD1PopoverId === exp.id && (
                                   <div
-                                    className="absolute left-0 bottom-full mb-2 w-64 p-3.5 rounded-xl text-[11px] z-50 shadow-2xl"
+                                    className={`absolute left-0 ${dropDownInsteadOfUp ? 'top-full mt-2' : 'bottom-full mb-2'} w-64 p-3.5 rounded-xl text-[11px] z-50 shadow-2xl`}
                                     style={{
                                       background: 'var(--color-surface-1)',
                                       border: '1px solid var(--color-status-danger)',
@@ -486,7 +665,7 @@ export default function Expedicao() {
                           {exp.status !== 'concluido' ? (
                             <button
                               onClick={() => handleConcluir(exp.id, exp.cliente, exp.peso_previsto_kg)}
-                              className="text-xs px-3.5 py-2 rounded-lg font-bold transition-all hover:scale-105 shadow-md"
+                              className="text-xs px-3.5 py-2 rounded-lg font-bold transition-all hover:scale-105 shadow-md whitespace-nowrap"
                               style={{
                                 background:
                                   exp.status === 'atrasado' || exp.status === 'proximo'
@@ -498,7 +677,7 @@ export default function Expedicao() {
                               ✅ CONCLUIR
                             </button>
                           ) : (
-                            <span className="text-xs font-semibold" style={{ color: 'var(--color-status-ok)' }}>
+                            <span className="text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--color-status-ok)' }}>
                               ✓ Expedido
                             </span>
                           )}
@@ -514,39 +693,41 @@ export default function Expedicao() {
       </div>
 
       {/* Timeline Heatmap */}
-      <div className="card-glass p-6">
+      <div className="card-glass p-4 sm:p-6">
         <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-secondary)' }}>
           🕐 Concentração de Janelas na Doca (06h às 21h)
         </h3>
-        <div className="flex gap-1 items-end">
-          {Array.from({ length: 16 }, (_, i) => i + 6).map(hour => {
-            const count = expedicoes.filter(e => parseInt(e.horario_planejado?.slice(0, 2) || '0', 10) === hour).length
-            const maxCount = Math.max(
-              1,
-              ...Array.from({ length: 16 }, (_, i) =>
-                expedicoes.filter(e => parseInt(e.horario_planejado?.slice(0, 2) || '0', 10) === i + 6).length
+        <div className="overflow-x-auto pb-1">
+          <div className="flex gap-1 items-end min-w-[360px]">
+            {Array.from({ length: 16 }, (_, i) => i + 6).map(hour => {
+              const count = expedicoes.filter(e => parseInt(e.horario_planejado?.slice(0, 2) || '0', 10) === hour).length
+              const maxCount = Math.max(
+                1,
+                ...Array.from({ length: 16 }, (_, i) =>
+                  expedicoes.filter(e => parseInt(e.horario_planejado?.slice(0, 2) || '0', 10) === i + 6).length
+                )
               )
-            )
-            const intensity = count / maxCount
-            return (
-              <div key={hour} className="flex-1 flex flex-col items-center gap-1">
-                <div
-                  className="w-full rounded-sm transition-all"
-                  style={{
-                    height: `${Math.max(6, intensity * 60)}px`,
-                    background:
-                      count === 0
-                        ? 'var(--color-surface-3)'
-                        : `rgba(0, 155, 152, ${0.25 + intensity * 0.75})`,
-                  }}
-                  title={`${hour}h: ${count} expedição(ões)`}
-                />
-                <span className="text-[9px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                  {hour}h
-                </span>
-              </div>
-            )
-          })}
+              const intensity = count / maxCount
+              return (
+                <div key={hour} className="flex-1 flex flex-col items-center gap-1">
+                  <div
+                    className="w-full rounded-sm transition-all"
+                    style={{
+                      height: `${Math.max(6, intensity * 60)}px`,
+                      background:
+                        count === 0
+                          ? 'var(--color-surface-3)'
+                          : `rgba(0, 155, 152, ${0.25 + intensity * 0.75})`,
+                    }}
+                    title={`${hour}h: ${count} expedição(ões)`}
+                  />
+                  <span className="text-[9px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                    {hour}h
+                  </span>
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
 
@@ -736,15 +917,17 @@ function FilterCard({
   label,
   value,
   color,
+  className = '',
   onClick,
 }: {
   label: string
   value: number
   color?: string
+  className?: string
   onClick: () => void
 }) {
   return (
-    <button onClick={onClick} className="kpi-card text-left transition-all hover:scale-[1.02]">
+    <button onClick={onClick} className={`kpi-card text-left transition-all hover:scale-[1.02] ${className}`}>
       <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
         {label}
       </p>

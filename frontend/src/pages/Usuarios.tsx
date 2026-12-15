@@ -168,18 +168,18 @@ export default function Usuarios() {
   return (
     <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
         <div>
-          <h2 className="text-xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
+          <h2 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Gerenciamento de Usuários
           </h2>
-          <p className="text-sm" style={{ color: 'var(--color-text-muted)' }}>
+          <p className="text-xs sm:text-sm mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
             Cadastre e gerencie os acessos ao sistema
           </p>
         </div>
         <button
           onClick={openNewUser}
-          className="px-5 py-2.5 rounded-lg text-sm font-bold text-white transition-all hover:scale-105"
+          className="w-full sm:w-auto px-5 py-2.5 rounded-lg text-sm font-bold text-white transition-all hover:scale-105 text-center"
           style={{ background: 'linear-gradient(135deg, #009B98, #002D72)', boxShadow: '0 4px 14px rgba(0, 155, 152, 0.4)' }}
         >
           + Novo Usuário
@@ -187,19 +187,19 @@ export default function Usuarios() {
       </div>
 
       {/* Perfil Legend Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
         {Object.entries(PERFIL_CONFIG).map(([key, cfg]) => {
           const count = usuarios.filter(u => u.perfil === key).length
           return (
-            <div key={key} className="card-glass p-4 rounded-xl flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center text-xl shadow-lg" style={{ background: `${cfg.color}20`, border: `1px solid ${cfg.color}40` }}>
+            <div key={key} className="card-glass p-3.5 sm:p-4 rounded-xl flex items-center gap-3.5 sm:gap-4">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl shadow-lg shrink-0" style={{ background: `${cfg.color}20`, border: `1px solid ${cfg.color}40` }}>
                 {cfg.icon}
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}>{cfg.label}</p>
                 <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>{cfg.desc}</p>
               </div>
-              <span className="text-2xl font-bold font-mono" style={{ color: cfg.color }}>{count}</span>
+              <span className="text-2xl font-bold font-mono shrink-0" style={{ color: cfg.color }}>{count}</span>
             </div>
           )
         })}
@@ -208,12 +208,50 @@ export default function Usuarios() {
       {/* Pending Requests */}
       {pendingRequests.length > 0 && (
         <div className="card-glass overflow-hidden" style={{ border: '1px solid var(--color-status-warning)' }}>
-          <div className="p-4 border-b border-white/5 bg-yellow-500/10">
-            <h3 className="text-sm font-semibold text-yellow-500 flex items-center gap-2">
+          <div className="p-3.5 sm:p-4 border-b border-white/5 bg-yellow-500/10">
+            <h3 className="text-sm font-semibold text-yellow-500 flex items-center gap-2 m-0">
               ⚠️ Solicitações de Acesso Pendentes ({pendingRequests.length})
             </h3>
           </div>
-          <div className="overflow-auto max-h-[30vh]">
+
+          {/* Mobile Pending Cards */}
+          <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+            {pendingRequests.map(s => (
+              <div key={s.id} className="p-3.5 space-y-2">
+                <div className="flex justify-between items-start gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm">{s.nome}</p>
+                    <p className="font-mono text-xs break-all" style={{ color: 'var(--color-text-secondary)' }}>{s.email}</p>
+                  </div>
+                  <span className="font-mono text-[10px] shrink-0" style={{ color: 'var(--color-text-muted)' }}>
+                    {new Date(s.created_at).toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+                {s.justificativa && (
+                  <p className="text-xs italic" style={{ color: 'var(--color-text-muted)' }}>
+                    "{s.justificativa}"
+                  </p>
+                )}
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => { setFeedbackModal({ id: s.id, type: 'aprovar', nome: s.nome }); setFeedbackMessage('Olá! Seu acesso foi aprovado. Bem-vindo à Elis.') }}
+                    className="flex-1 py-2 bg-green-500/20 text-green-500 text-xs font-bold rounded-lg"
+                  >
+                    Aprovar
+                  </button>
+                  <button
+                    onClick={() => { setFeedbackModal({ id: s.id, type: 'rejeitar', nome: s.nome }); setFeedbackMessage('') }}
+                    className="flex-1 py-2 bg-red-500/20 text-red-500 text-xs font-bold rounded-lg"
+                  >
+                    Rejeitar
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Pending Table */}
+          <div className="hidden md:block overflow-auto max-h-[30vh]">
             <table className="data-table">
               <thead>
                 <tr>
@@ -231,7 +269,7 @@ export default function Usuarios() {
                     <td className="font-semibold">{s.nome}</td>
                     <td className="font-mono text-xs">{s.email}</td>
                     <td className="text-xs italic text-gray-400 max-w-xs truncate" title={s.justificativa}>{s.justificativa || '-'}</td>
-                    <td className="text-right space-x-2">
+                    <td className="text-right space-x-2 whitespace-nowrap">
                       <button onClick={() => { setFeedbackModal({ id: s.id, type: 'aprovar', nome: s.nome }); setFeedbackMessage('Olá! Seu acesso foi aprovado. Bem-vindo à Elis.') }} className="px-3 py-1 bg-green-500/20 text-green-500 text-xs font-bold rounded hover:bg-green-500/30">Aprovar</button>
                       <button onClick={() => { setFeedbackModal({ id: s.id, type: 'rejeitar', nome: s.nome }); setFeedbackMessage('') }} className="px-3 py-1 bg-red-500/20 text-red-500 text-xs font-bold rounded hover:bg-red-500/30">Rejeitar</button>
                     </td>
@@ -243,14 +281,60 @@ export default function Usuarios() {
         </div>
       )}
 
-      {/* Users Table */}
+      {/* Users: Mobile Cards (<md) + Desktop Table (>=md) */}
       <div className="card-glass overflow-hidden">
-        <div className="p-4 border-b border-white/5">
-          <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+        <div className="p-3.5 sm:p-4 border-b border-white/5">
+          <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
             👥 Usuários Cadastrados
           </h3>
         </div>
-        <div className="overflow-auto max-h-[50vh]">
+
+        {/* Mobile User Cards */}
+        <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          {loading ? (
+            <div className="text-center py-8 text-xs" style={{ color: 'var(--color-text-muted)' }}>Carregando...</div>
+          ) : usuarios.length === 0 ? (
+            <div className="text-center py-8 text-xs" style={{ color: 'var(--color-text-muted)' }}>Nenhum usuário cadastrado.</div>
+          ) : (
+            usuarios.map(u => {
+              const cfg = PERFIL_CONFIG[u.perfil] || PERFIL_CONFIG.comum
+              const isMe = u.email === loggedUser?.email
+              return (
+                <div key={u.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm flex items-center gap-1.5 flex-wrap">
+                        <span>{u.nome}</span>
+                        {isMe && <span className="text-[10px] bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded uppercase tracking-wider">Você</span>}
+                      </p>
+                      <p className="font-mono text-xs mt-0.5 break-all" style={{ color: 'var(--color-text-muted)' }}>{u.email}</p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0"
+                      style={{ background: `${cfg.color}15`, color: cfg.color, border: `1px solid ${cfg.color}30` }}>
+                      {cfg.icon} {cfg.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                      style={{ background: u.ativo ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.1)', color: u.ativo ? 'var(--color-status-ok)' : 'var(--color-status-danger)' }}>
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ background: u.ativo ? 'var(--color-status-ok)' : 'var(--color-status-danger)' }} />
+                      {u.ativo ? 'Ativo' : 'Inativo'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => openEditUser(u)} className="px-3 py-1.5 rounded-lg text-xs font-semibold" style={{ background: 'var(--color-surface-2)', color: 'var(--color-text-primary)', border: '1px solid var(--border-subtle)' }}>✏️ Editar</button>
+                      {!isMe && (
+                        <button onClick={() => setDeleteModal(u)} className="px-2.5 py-1.5 bg-red-500/10 text-red-500 rounded-lg text-xs">🗑️</button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* Desktop Users Table */}
+        <div className="hidden md:block overflow-auto max-h-[50vh]">
           <table className="data-table">
             <thead>
               <tr>
@@ -291,8 +375,8 @@ export default function Usuarios() {
                       <td className="font-mono text-xs" style={{ color: 'var(--color-text-muted)' }}>
                         {new Date(u.created_at).toLocaleDateString('pt-BR')}
                       </td>
-                      <td className="text-right space-x-2">
-                        <button onClick={() => openEditUser(u)} className="px-2 py-1 bg-white/5 hover:bg-white/10 rounded text-xs text-gray-300">✏️ Editar</button>
+                      <td className="text-right space-x-2 whitespace-nowrap">
+                        <button onClick={() => openEditUser(u)} className="px-2 py-1 bg-white/5 hover:bg-white/10 rounded text-xs" style={{ color: 'var(--color-text-secondary)' }}>✏️ Editar</button>
                         {!isMe && (
                           <button onClick={() => setDeleteModal(u)} className="px-2 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-500 rounded text-xs">🗑️</button>
                         )}
@@ -309,8 +393,8 @@ export default function Usuarios() {
       {/* History Requests */}
       {historyRequests.length > 0 && (
         <div className="card-glass overflow-hidden opacity-80 hover:opacity-100 transition-opacity">
-          <div className="p-4 border-b border-white/5">
-            <h3 className="text-sm font-semibold" style={{ color: 'var(--color-text-secondary)' }}>
+          <div className="p-3.5 sm:p-4 border-b border-white/5">
+            <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
               📜 Histórico de Aprovações/Rejeições
             </h3>
           </div>
@@ -350,27 +434,27 @@ export default function Usuarios() {
 
       {/* MODAL: Create/Edit User */}
       {userModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setUserModal(false)}>
-          <div className="w-full max-w-lg mx-4 rounded-2xl p-6 shadow-2xl" style={{ background: 'var(--color-surface-1)', border: '1px solid var(--border-subtle)' }} onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold" style={{ color: 'var(--color-text-primary)' }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm" onClick={() => setUserModal(false)}>
+          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl p-4 sm:p-6 shadow-2xl" style={{ background: 'var(--color-surface-1)', border: '1px solid var(--border-subtle)' }} onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-base sm:text-lg font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
                 {isEditing ? '✏️ Editar Usuário' : 'Novo Usuário'}
               </h3>
-              <button onClick={() => setUserModal(false)} className="text-xl opacity-50 hover:opacity-100" style={{ color: 'var(--color-text-muted)' }}>✕</button>
+              <button onClick={() => setUserModal(false)} className="text-xl opacity-50 hover:opacity-100 px-1" style={{ color: 'var(--color-text-muted)' }}>✕</button>
             </div>
             {error && <div className="mb-4 p-3 rounded-lg text-sm font-medium" style={{ background: 'rgba(239,68,68,0.1)', color: '#ef4444' }}>⚠️ {error}</div>}
             {success && <div className="mb-4 p-3 rounded-lg text-sm font-medium" style={{ background: 'rgba(16,185,129,0.1)', color: '#10b981' }}>✅ {success}</div>}
-            <form onSubmit={handleUserSubmit} className="space-y-4">
+            <form onSubmit={handleUserSubmit} className="space-y-3.5 sm:space-y-4">
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider mb-1.5" style={{ color: 'var(--color-text-muted)' }}>Nome Completo</label>
                 <input type="text" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} required
-                  className="w-full px-4 py-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#009B98]"
+                  className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#009B98]"
                   style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }} />
               </div>
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider mb-1.5" style={{ color: 'var(--color-text-muted)' }}>E-mail</label>
                 <input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} required
-                  className="w-full px-4 py-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#009B98]"
+                  className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#009B98]"
                   style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }} />
               </div>
               <div>
@@ -378,7 +462,7 @@ export default function Usuarios() {
                   {isEditing ? 'Nova Senha (deixe em branco para não alterar)' : 'Senha'}
                 </label>
                 <input type="password" value={form.senha} onChange={e => setForm({ ...form, senha: e.target.value })} required={!isEditing} minLength={4}
-                  className="w-full px-4 py-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#009B98]"
+                  className="w-full px-3.5 py-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#009B98]"
                   style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)', color: 'var(--color-text-primary)' }} />
               </div>
               {isEditing && (
@@ -391,13 +475,13 @@ export default function Usuarios() {
               )}
               <div>
                 <label className="block text-xs font-medium uppercase tracking-wider mb-2" style={{ color: 'var(--color-text-muted)' }}>Perfil de Acesso</label>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-3 gap-2 sm:gap-3">
                   {Object.entries(PERFIL_CONFIG).map(([key, cfg]) => (
                     <button key={key} type="button" onClick={() => setForm({ ...form, perfil: key })}
-                      className="flex flex-col items-center gap-2 p-4 rounded-xl transition-all hover:scale-105"
+                      className="flex flex-col items-center gap-1.5 sm:gap-2 p-2.5 sm:p-4 rounded-xl transition-all hover:scale-105"
                       style={{ background: form.perfil === key ? `${cfg.color}20` : 'var(--color-surface-2)', border: `2px solid ${form.perfil === key ? cfg.color : 'var(--border-subtle)'}`, boxShadow: form.perfil === key ? `0 0 20px ${cfg.color}30` : 'none' }}>
-                      <span className="text-2xl">{cfg.icon}</span>
-                      <span className="text-xs font-bold" style={{ color: form.perfil === key ? cfg.color : 'var(--color-text-secondary)' }}>{cfg.label}</span>
+                      <span className="text-xl sm:text-2xl">{cfg.icon}</span>
+                      <span className="text-[11px] sm:text-xs font-bold" style={{ color: form.perfil === key ? cfg.color : 'var(--color-text-secondary)' }}>{cfg.label}</span>
                     </button>
                   ))}
                 </div>

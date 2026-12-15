@@ -110,32 +110,44 @@ export default function TVMode() {
     >
       {/* Premium Responsive Header */}
       <div
-        className="px-4 sm:px-8 py-3.5 sm:py-5 flex flex-col xl:flex-row items-center justify-between gap-4 border-b shrink-0"
+        className="px-3.5 sm:px-8 py-3.5 sm:py-5 flex flex-col xl:flex-row items-center justify-between gap-3.5 sm:gap-4 border-b shrink-0"
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--color-surface-1)' }}
       >
-        <div className="flex items-center justify-between w-full xl:w-auto gap-4">
-          <div className="flex items-center gap-3 sm:gap-5">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
+        <div className="flex items-center justify-between w-full xl:w-auto gap-3">
+          <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+            <div className="w-10 h-10 sm:w-14 sm:h-14 flex items-center justify-center shrink-0">
               <img
                 src={elisLogo}
                 alt="Elis Logo"
                 className="w-full h-full object-contain drop-shadow-[0_0_15px_rgba(0,155,152,0.5)]"
               />
             </div>
-            <div>
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-extrabold tracking-tight m-0" style={{ color: 'var(--color-text-primary)' }}>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight m-0 truncate" style={{ color: 'var(--color-text-primary)' }}>
                 Dataelytics Elis
               </h1>
-              <p className="text-xs sm:text-sm mt-0.5 tracking-wide uppercase font-semibold" style={{ color: 'var(--color-elis-teal)' }}>
+              <p className="text-[10px] sm:text-sm mt-0.5 tracking-wide uppercase font-semibold truncate" style={{ color: 'var(--color-elis-teal)' }}>
                 Planta Regional CNN • Chão de Fábrica Ao Vivo
               </p>
             </div>
           </div>
 
-          <div className="flex xl:hidden items-center gap-2">
+          <div className="flex xl:hidden items-center gap-2 shrink-0">
+            <button
+              onClick={() => setIsLight(!isLight)}
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-transform shadow-sm"
+              style={{
+                background: 'var(--color-surface-2)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--color-text-primary)',
+              }}
+              title={isLight ? 'Ativar Modo Escuro' : 'Ativar Modo Claro'}
+            >
+              <span className="text-sm sm:text-base">{isLight ? '🌙' : '☀️'}</span>
+            </button>
             <button
               onClick={() => navigate('/dashboard')}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap"
               style={{
                 background: 'rgba(239, 68, 68, 0.15)',
                 border: '1px solid rgba(239, 68, 68, 0.3)',
@@ -148,14 +160,14 @@ export default function TVMode() {
         </div>
 
         {/* Autonomous Controls & Live Clock */}
-        <div className="flex flex-wrap items-center justify-center xl:justify-end gap-2.5 sm:gap-4 w-full xl:w-auto">
+        <div className="flex flex-wrap items-center justify-center xl:justify-end gap-2 sm:gap-3.5 w-full xl:w-auto">
           {/* Auto-cycle button */}
           <button
             onClick={() => {
               setAutoRotate(!autoRotate)
               setCountdown(15)
             }}
-            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap"
             style={{
               background: autoRotate ? 'rgba(0, 155, 152, 0.16)' : 'var(--color-surface-2)',
               color: autoRotate ? 'var(--color-elis-teal)' : 'var(--color-text-muted)',
@@ -170,7 +182,7 @@ export default function TVMode() {
           {/* Sound alert button */}
           <button
             onClick={toggleSound}
-            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all"
+            className="px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap"
             style={{
               background: soundEnabled ? 'rgba(16, 185, 129, 0.15)' : 'var(--color-surface-2)',
               color: soundEnabled ? 'var(--color-status-ok)' : 'var(--color-text-muted)',
@@ -185,7 +197,7 @@ export default function TVMode() {
           {/* Fullscreen button */}
           <button
             onClick={toggleFullscreen}
-            className="px-3 py-2 rounded-xl text-xs font-bold hidden sm:flex items-center gap-1.5 transition-all"
+            className="px-3 py-2 rounded-xl text-xs font-bold hidden sm:flex items-center gap-1.5 transition-all whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-text-secondary)',
@@ -200,15 +212,15 @@ export default function TVMode() {
           <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
 
           <div className="flex flex-col text-center md:text-right px-2">
-            <span className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
+            <span className="text-[11px] sm:text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
               {time.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })}
             </span>
             <div className="flex items-center justify-center md:justify-end gap-2 mt-0.5">
               <span
-                className="w-2.5 h-2.5 rounded-full animate-pulse"
+                className="w-2.5 h-2.5 rounded-full animate-pulse shrink-0"
                 style={{ background: 'var(--color-status-ok)', boxShadow: '0 0 10px rgba(16,185,129,0.8)' }}
               />
-              <span className="font-mono text-xl sm:text-3xl font-bold tracking-wider" style={{ color: 'var(--color-text-primary)' }}>
+              <span className="font-mono text-lg sm:text-3xl font-bold tracking-wider" style={{ color: 'var(--color-text-primary)' }}>
                 {time.toLocaleTimeString('pt-BR')}
               </span>
             </div>
@@ -244,14 +256,14 @@ export default function TVMode() {
 
       {/* Main Content Area */}
       <div className="flex-1 p-3 sm:p-6 lg:p-8 flex flex-col overflow-y-auto">
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-4 mb-4 sm:mb-6 justify-center w-full max-w-md sm:max-w-none mx-auto">
+        <div className="grid grid-cols-2 sm:flex gap-2 sm:gap-4 mb-4 sm:mb-6 justify-center w-full max-w-md sm:max-w-none mx-auto">
           <button
             onClick={() => {
               setActivePanel('expedicao')
               setCountdown(15)
             }}
-            className={`px-4 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-base lg:text-lg font-bold uppercase tracking-wider transition-all cursor-pointer ${
-              activePanel === 'expedicao' ? 'scale-105' : 'opacity-60 hover:opacity-90'
+            className={`px-3 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-base lg:text-lg font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              activePanel === 'expedicao' ? 'sm:scale-105' : 'opacity-60 hover:opacity-90'
             }`}
             style={{
               background: activePanel === 'expedicao' ? 'var(--color-elis-teal)' : 'var(--color-surface-3)',
@@ -260,15 +272,15 @@ export default function TVMode() {
               border: `1px solid ${activePanel === 'expedicao' ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
             }}
           >
-            🚚 Farol da Expedição
+            🚚 Farol Expedição
           </button>
           <button
             onClick={() => {
               setActivePanel('producao')
               setCountdown(15)
             }}
-            className={`px-4 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-base lg:text-lg font-bold uppercase tracking-wider transition-all cursor-pointer ${
-              activePanel === 'producao' ? 'scale-105' : 'opacity-60 hover:opacity-90'
+            className={`px-3 sm:px-8 py-2.5 sm:py-3 rounded-xl text-xs sm:text-base lg:text-lg font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              activePanel === 'producao' ? 'sm:scale-105' : 'opacity-60 hover:opacity-90'
             }`}
             style={{
               background: activePanel === 'producao' ? 'var(--color-elis-teal)' : 'var(--color-surface-3)',
@@ -277,166 +289,234 @@ export default function TVMode() {
               border: `1px solid ${activePanel === 'producao' ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
             }}
           >
-            🏭 Eficiência da Produção
+            🏭 Eficiência Planta
           </button>
         </div>
 
         {/* EXPEDIÇÃO Panel */}
-        {activePanel === 'expedicao' && (
-          <div className="flex-1 flex flex-col" style={{ animation: 'var(--animate-zoom-in)' }}>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4 lg:gap-6 mb-4 sm:mb-6">
-              <TVKpi label="TOTAL" value={stats.total} color="var(--color-text-primary)" />
-              <TVKpi label="CONCLUÍDOS" value={stats.concluidos} color="var(--color-status-ok)" />
-              <TVKpi label="NO PRAZO" value={stats.no_prazo} color="var(--color-elis-teal)" />
-              <TVKpi label="PRÓXIMOS" value={stats.proximos} color="var(--color-status-warning)" />
-              <TVKpi label="ATRASADOS" value={stats.atrasados} color="var(--color-status-danger)" />
-            </div>
+        {activePanel === 'expedicao' && (() => {
+          const sortedExp = [...expedicoes]
+            .sort((a, b) => {
+              const statusWeight: Record<string, number> = {
+                atrasado: 1,
+                proximo: 2,
+                no_prazo: 3,
+                concluido: 4,
+                pendente: 5,
+              }
+              const weightA = statusWeight[a.status] || 99
+              const weightB = statusWeight[b.status] || 99
+              if (weightA !== weightB) return weightA - weightB
+              return (a.horario_planejado || '').localeCompare(b.horario_planejado || '')
+            })
+            .slice(0, 10)
 
-            <div
-              className="flex-1 rounded-xl sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col"
-              style={{ background: 'var(--color-surface-1)', border: '1px solid var(--border-subtle)' }}
-            >
-              <div className="overflow-x-auto w-full">
-                <div className="min-w-[650px]">
-                  <div
-                    className="grid grid-cols-12 gap-2 sm:gap-4 p-3 sm:p-5 border-b text-xs sm:text-base font-bold uppercase tracking-wider"
-                    style={{ borderColor: 'var(--border-subtle)', color: 'var(--color-text-muted)' }}
-                  >
-                    <div className="col-span-1 text-center">Status</div>
-                    <div className="col-span-5">Cliente</div>
-                    <div className="col-span-2 text-center">Volume</div>
-                    <div className="col-span-2 text-center">Previsto</div>
-                    <div className="col-span-2 text-center">Realizado</div>
+          return (
+            <div className="flex-1 flex flex-col" style={{ animation: 'var(--animate-zoom-in)' }}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4 lg:gap-6 mb-4 sm:mb-6">
+                <TVKpi label="TOTAL" value={stats.total} color="var(--color-text-primary)" />
+                <TVKpi label="CONCLUÍDOS" value={stats.concluidos} color="var(--color-status-ok)" />
+                <TVKpi label="NO PRAZO" value={stats.no_prazo} color="var(--color-elis-teal)" />
+                <TVKpi label="PRÓXIMOS" value={stats.proximos} color="var(--color-status-warning)" />
+                <TVKpi label="ATRASADOS" value={stats.atrasados} color="var(--color-status-danger)" className="col-span-2 sm:col-span-1" />
+              </div>
+
+              <div
+                className="flex-1 rounded-xl sm:rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+                style={{ background: 'var(--color-surface-1)', border: '1px solid var(--border-subtle)' }}
+              >
+                {expedicoes.length === 0 ? (
+                  <div className="flex items-center justify-center p-8 sm:p-12">
+                    <p className="text-base sm:text-2xl text-center" style={{ color: 'var(--color-text-muted)' }}>
+                      📋 Nenhuma expedição programada para esta data
+                    </p>
                   </div>
-                  <div className="divide-y divide-white/5">
-                    {expedicoes.length === 0 ? (
-                      <div className="flex items-center justify-center p-8 sm:p-12">
-                        <p className="text-base sm:text-2xl text-center" style={{ color: 'var(--color-text-muted)' }}>
-                          📋 Nenhuma expedição programada para esta data
-                        </p>
-                      </div>
-                    ) : (
-                      [...expedicoes]
-                        .sort((a, b) => {
-                          const statusWeight: Record<string, number> = {
-                            atrasado: 1,
-                            proximo: 2,
-                            no_prazo: 3,
-                            concluido: 4,
-                            pendente: 5,
-                          }
-                          const weightA = statusWeight[a.status] || 99
-                          const weightB = statusWeight[b.status] || 99
-                          if (weightA !== weightB) return weightA - weightB
-                          return (a.horario_planejado || '').localeCompare(b.horario_planejado || '')
-                        })
-                        .slice(0, 10)
-                        .map((exp, i) => {
-                          const isLate = exp.status === 'atrasado'
-                          const isWarning = exp.status === 'proximo'
-                          const isDone = exp.status === 'concluido'
+                ) : (
+                  <>
+                    {/* MOBILE DEPARTURE CARDS (< 768px) */}
+                    <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {sortedExp.map(exp => {
+                        const isLate = exp.status === 'atrasado'
+                        const isWarning = exp.status === 'proximo'
+                        const isDone = exp.status === 'concluido'
+                        const badgeClr = isDone
+                          ? 'var(--color-status-ok)'
+                          : isLate
+                          ? 'var(--color-status-danger)'
+                          : isWarning
+                          ? 'var(--color-status-warning)'
+                          : 'var(--color-status-info)'
+                        const badgeText = isDone ? '✓ Expedido' : isLate ? '! Atrasado' : isWarning ? '⚠ Próximo' : '⧗ No Prazo'
 
-                          return (
-                            <div
-                              key={exp.id}
-                              className="grid grid-cols-12 gap-2 sm:gap-4 p-3 sm:p-5 items-center transition-colors"
-                              style={{
-                                borderColor: 'var(--border-subtle)',
-                                background: isLate
-                                  ? 'rgba(239,68,68,0.08)'
-                                  : i % 2 === 0
-                                  ? 'var(--color-surface-2)'
-                                  : 'transparent',
-                                borderLeft: isLate ? '4px solid var(--color-status-danger)' : '4px solid transparent',
-                              }}
-                            >
-                              <div className="col-span-1 flex justify-center">
-                                {isDone ? (
-                                  <div
-                                    className="w-7 h-7 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm sm:text-xl font-bold"
-                                    style={{
-                                      background: 'rgba(16,185,129,0.15)',
-                                      border: '2px solid var(--color-status-ok)',
-                                      color: 'var(--color-status-ok)',
-                                    }}
-                                  >
-                                    ✓
-                                  </div>
-                                ) : isLate ? (
-                                  <div
-                                    className="w-7 h-7 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm sm:text-xl font-bold animate-pulse"
-                                    style={{
-                                      background: 'rgba(239,68,68,0.15)',
-                                      border: '2px solid var(--color-status-danger)',
-                                      color: 'var(--color-status-danger)',
-                                    }}
-                                  >
-                                    !
-                                  </div>
-                                ) : isWarning ? (
-                                  <div
-                                    className="w-7 h-7 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm sm:text-xl font-bold animate-pulse"
-                                    style={{
-                                      background: 'rgba(245,158,11,0.15)',
-                                      border: '2px solid var(--color-status-warning)',
-                                      color: 'var(--color-status-warning)',
-                                    }}
-                                  >
-                                    ⚠
-                                  </div>
-                                ) : (
-                                  <div
-                                    className="w-7 h-7 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-sm sm:text-xl font-bold"
-                                    style={{
-                                      background: 'rgba(59,130,246,0.15)',
-                                      border: '2px solid var(--color-status-info)',
-                                      color: 'var(--color-status-info)',
-                                    }}
-                                  >
-                                    ⧗
-                                  </div>
-                                )}
-                              </div>
-                              <div
-                                className="col-span-5 text-sm sm:text-xl lg:text-2xl font-extrabold truncate"
+                        return (
+                          <div
+                            key={exp.id}
+                            className="p-3.5 space-y-2"
+                            style={{
+                              background: isLate ? 'rgba(239,68,68,0.08)' : 'transparent',
+                              borderLeft: isLate ? '4px solid var(--color-status-danger)' : '4px solid transparent',
+                            }}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <button
+                                onClick={() => setSelectedClientForModal(exp.cliente)}
+                                className="font-extrabold text-sm text-left hover:underline leading-snug"
                                 style={{ color: 'var(--color-text-primary)' }}
                               >
-                                <button
-                                  onClick={() => setSelectedClientForModal(exp.cliente)}
-                                  className="hover:underline transition-all text-left truncate w-full"
-                                  title="Ver ficha do cliente"
-                                >
-                                  {exp.cliente}
-                                </button>
-                              </div>
-                              <div
-                                className="col-span-2 text-center text-xs sm:text-lg lg:text-2xl font-mono font-bold"
-                                style={{ color: 'var(--color-text-secondary)' }}
+                                {exp.cliente}
+                              </button>
+                              <span
+                                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isLate || isWarning ? 'animate-pulse' : ''}`}
+                                style={{ background: 'var(--color-surface-2)', color: badgeClr, border: `1px solid ${badgeClr}` }}
                               >
-                                {exp.peso_previsto_kg?.toLocaleString('pt-BR')}kg
+                                {badgeText}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 p-2 rounded-xl text-center" style={{ background: 'var(--color-surface-2)' }}>
+                              <div>
+                                <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Volume</span>
+                                <strong className="font-mono text-xs">{exp.peso_previsto_kg?.toLocaleString('pt-BR')} kg</strong>
                               </div>
-                              <div
-                                className="col-span-2 text-center text-sm sm:text-2xl lg:text-3xl font-mono font-bold"
-                                style={{ color: isLate ? 'var(--color-status-danger)' : 'var(--color-text-primary)' }}
-                              >
-                                {exp.horario_planejado?.slice(0, 5)}
+                              <div>
+                                <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Previsto</span>
+                                <strong className="font-mono text-sm" style={{ color: isLate ? 'var(--color-status-danger)' : 'var(--color-text-primary)' }}>
+                                  {exp.horario_planejado?.slice(0, 5)}
+                                </strong>
                               </div>
-                              <div
-                                className="col-span-2 text-center text-sm sm:text-2xl lg:text-3xl font-mono font-bold"
-                                style={{ color: isDone ? 'var(--color-status-ok)' : 'var(--color-text-muted)' }}
-                              >
-                                {exp.horario_real ? exp.horario_real.slice(0, 5) : '--:--'}
+                              <div>
+                                <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Realizado</span>
+                                <strong className="font-mono text-sm" style={{ color: isDone ? 'var(--color-status-ok)' : 'var(--color-text-muted)' }}>
+                                  {exp.horario_real ? exp.horario_real.slice(0, 5) : '--:--'}
+                                </strong>
                               </div>
                             </div>
-                          )
-                        })
-                    )}
-                  </div>
-                </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    {/* WIDESCREEN 12-COLUMN DEPARTURE BOARD (>= 768px) */}
+                    <div className="hidden md:block overflow-x-auto w-full">
+                      <div className="min-w-[650px]">
+                        <div
+                          className="grid grid-cols-12 gap-4 p-4 lg:p-5 border-b text-xs sm:text-base font-bold uppercase tracking-wider"
+                          style={{ borderColor: 'var(--border-subtle)', color: 'var(--color-text-muted)' }}
+                        >
+                          <div className="col-span-1 text-center">Status</div>
+                          <div className="col-span-5">Cliente</div>
+                          <div className="col-span-2 text-center">Volume</div>
+                          <div className="col-span-2 text-center">Previsto</div>
+                          <div className="col-span-2 text-center">Realizado</div>
+                        </div>
+                        <div className="divide-y divide-white/5">
+                          {sortedExp.map((exp, i) => {
+                            const isLate = exp.status === 'atrasado'
+                            const isWarning = exp.status === 'proximo'
+                            const isDone = exp.status === 'concluido'
+
+                            return (
+                              <div
+                                key={exp.id}
+                                className="grid grid-cols-12 gap-4 p-4 lg:p-5 items-center transition-colors"
+                                style={{
+                                  borderColor: 'var(--border-subtle)',
+                                  background: isLate
+                                    ? 'rgba(239,68,68,0.08)'
+                                    : i % 2 === 0
+                                    ? 'var(--color-surface-2)'
+                                    : 'transparent',
+                                  borderLeft: isLate ? '4px solid var(--color-status-danger)' : '4px solid transparent',
+                                }}
+                              >
+                                <div className="col-span-1 flex justify-center">
+                                  {isDone ? (
+                                    <div
+                                      className="w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center text-lg lg:text-xl font-bold"
+                                      style={{
+                                        background: 'rgba(16,185,129,0.15)',
+                                        border: '2px solid var(--color-status-ok)',
+                                        color: 'var(--color-status-ok)',
+                                      }}
+                                    >
+                                      ✓
+                                    </div>
+                                  ) : isLate ? (
+                                    <div
+                                      className="w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center text-lg lg:text-xl font-bold animate-pulse"
+                                      style={{
+                                        background: 'rgba(239,68,68,0.15)',
+                                        border: '2px solid var(--color-status-danger)',
+                                        color: 'var(--color-status-danger)',
+                                      }}
+                                    >
+                                      !
+                                    </div>
+                                  ) : isWarning ? (
+                                    <div
+                                      className="w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center text-lg lg:text-xl font-bold animate-pulse"
+                                      style={{
+                                        background: 'rgba(245,158,11,0.15)',
+                                        border: '2px solid var(--color-status-warning)',
+                                        color: 'var(--color-status-warning)',
+                                      }}
+                                    >
+                                      ⚠
+                                    </div>
+                                  ) : (
+                                    <div
+                                      className="w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center text-lg lg:text-xl font-bold"
+                                      style={{
+                                        background: 'rgba(59,130,246,0.15)',
+                                        border: '2px solid var(--color-status-info)',
+                                        color: 'var(--color-status-info)',
+                                      }}
+                                    >
+                                      ⧗
+                                    </div>
+                                  )}
+                                </div>
+                                <div
+                                  className="col-span-5 text-lg lg:text-2xl font-extrabold truncate"
+                                  style={{ color: 'var(--color-text-primary)' }}
+                                >
+                                  <button
+                                    onClick={() => setSelectedClientForModal(exp.cliente)}
+                                    className="hover:underline transition-all text-left truncate w-full"
+                                    title="Ver ficha do cliente"
+                                  >
+                                    {exp.cliente}
+                                  </button>
+                                </div>
+                                <div
+                                  className="col-span-2 text-center text-base lg:text-2xl font-mono font-bold"
+                                  style={{ color: 'var(--color-text-secondary)' }}
+                                >
+                                  {exp.peso_previsto_kg?.toLocaleString('pt-BR')}kg
+                                </div>
+                                <div
+                                  className="col-span-2 text-center text-xl lg:text-3xl font-mono font-bold"
+                                  style={{ color: isLate ? 'var(--color-status-danger)' : 'var(--color-text-primary)' }}
+                                >
+                                  {exp.horario_planejado?.slice(0, 5)}
+                                </div>
+                                <div
+                                  className="col-span-2 text-center text-xl lg:text-3xl font-mono font-bold"
+                                  style={{ color: isDone ? 'var(--color-status-ok)' : 'var(--color-text-muted)' }}
+                                >
+                                  {exp.horario_real ? exp.horario_real.slice(0, 5) : '--:--'}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
-          </div>
-        )}
+          )
+        })()}
 
         {/* PRODUÇÃO Panel */}
         {activePanel === 'producao' && (
@@ -456,26 +536,25 @@ export default function TVMode() {
               }}
             >
               <h2
-                className="text-base sm:text-xl lg:text-2xl font-bold mb-6 sm:mb-12 text-center uppercase tracking-wider"
+                className="text-sm sm:text-xl lg:text-2xl font-bold mb-10 sm:mb-14 text-center uppercase tracking-wider"
                 style={{ color: 'var(--color-text-secondary)' }}
               >
                 Rendimento Operacional Instantâneo (Planta CNN)
               </h2>
 
-              <div className="relative mb-6 sm:mb-10">
+              <div className="relative mb-5 sm:mb-10">
                 <div
-                  className="overflow-visible relative"
+                  className="overflow-visible relative h-12 sm:h-[60px]"
                   style={{
-                    height: '60px',
                     borderRadius: '30px',
                     background: 'var(--color-surface-3)',
                     border: '2px solid var(--border-subtle)',
                   }}
                 >
                   <div
-                    className="h-full flex items-center justify-end px-4 sm:px-8 transition-all duration-1000 ease-in-out"
+                    className="h-full flex items-center justify-end px-3.5 sm:px-8 transition-all duration-1000 ease-in-out"
                     style={{
-                      width: `${Math.min(100, Math.max(0, efExibida))}%`,
+                      width: `${Math.min(100, Math.max(12, efExibida))}%`,
                       background: `linear-gradient(90deg, ${
                         efExibida >= 94 ? 'var(--color-verde-sustentavel-dark)' : 'var(--color-status-danger)'
                       }, ${efExibida >= 94 ? 'var(--color-verde-sustentavel)' : '#f87171'})`,
@@ -483,7 +562,7 @@ export default function TVMode() {
                       borderRadius: '30px',
                     }}
                   >
-                    <span className="text-white text-xl sm:text-3xl lg:text-4xl font-extrabold drop-shadow-lg font-mono">
+                    <span className="text-white text-lg sm:text-3xl lg:text-4xl font-extrabold drop-shadow-lg font-mono">
                       {efExibida.toFixed(1)}%
                     </span>
                   </div>
@@ -491,11 +570,11 @@ export default function TVMode() {
                   <div className="absolute top-0 bottom-0 flex flex-col justify-center" style={{ left: '94%', zIndex: 10 }}>
                     <div className="h-[140%] w-[3px] absolute -top-[20%] shadow-[0_0_15px_rgba(250,204,21,0.8)]" style={{ background: '#FBBF24' }} />
                     <span
-                      className="absolute -top-10 sm:-top-14 -ml-10 sm:-ml-12 font-bold px-3 py-1 sm:px-5 sm:py-2 rounded-full text-xs sm:text-base tracking-wider border whitespace-nowrap"
+                      className="absolute -top-8 sm:-top-12 right-0 sm:right-auto sm:-ml-12 font-bold px-2.5 py-0.5 sm:px-4 sm:py-1.5 rounded-full text-[10px] sm:text-sm tracking-wider border whitespace-nowrap"
                       style={{
-                        background: 'rgba(251, 191, 36, 0.1)',
+                        background: 'rgba(251, 191, 36, 0.14)',
                         color: '#FBBF24',
-                        borderColor: 'rgba(251, 191, 36, 0.4)',
+                        borderColor: 'rgba(251, 191, 36, 0.45)',
                       }}
                     >
                       META (94%)
@@ -504,12 +583,14 @@ export default function TVMode() {
                 </div>
               </div>
 
-              <div className="flex justify-between mt-4 px-2 sm:px-6 text-sm sm:text-xl font-mono font-bold" style={{ color: 'var(--color-text-muted)' }}>
-                <span>0%</span>
-                <span className="text-xs sm:text-base font-normal">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 mt-4 px-1 sm:px-6 text-xs sm:text-xl font-mono font-bold" style={{ color: 'var(--color-text-muted)' }}>
+                <div className="flex justify-between w-full sm:w-auto sm:contents">
+                  <span>0%</span>
+                  <span className="sm:order-3">100%</span>
+                </div>
+                <span className="text-[11px] sm:text-base font-normal text-center sm:order-2">
                   Bruta Hoje: {resumo.eficiencia.toFixed(1)}% • Passivo D-1: {resumo.debito_d1_pcs.toLocaleString('pt-BR')} pçs
                 </span>
-                <span>100%</span>
               </div>
             </div>
           </div>
@@ -526,14 +607,14 @@ export default function TVMode() {
   )
 }
 
-function TVKpi({ label, value, color }: { label: string; value: string | number; color: string }) {
+function TVKpi({ label, value, color, className = '' }: { label: string; value: string | number; color: string; className?: string }) {
   return (
     <div
-      className="text-center p-3 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl"
+      className={`text-center p-3 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl ${className}`}
       style={{ background: 'var(--color-surface-1)', border: '1px solid var(--border-subtle)' }}
     >
       <p
-        className="text-[10px] sm:text-xs lg:text-sm font-bold mb-1.5 sm:mb-3 uppercase tracking-wider"
+        className="text-[10px] sm:text-xs lg:text-sm font-bold mb-1 sm:mb-3 uppercase tracking-wider"
         style={{ color: 'var(--color-text-muted)' }}
       >
         {label}

@@ -78,7 +78,7 @@ export default function Layout() {
 
       {/* Sidebar */}
       <aside
-        className={`sidebar fixed top-0 left-0 h-screen z-50 flex flex-col transition-all duration-300 border-r border-white/5 ${
+        className={`sidebar fixed top-0 left-0 h-screen h-[100dvh] z-50 flex flex-col transition-all duration-300 border-r border-white/5 ${
           mobileMenuOpen
             ? 'translate-x-0 w-72 max-w-[85vw] shadow-2xl'
             : '-translate-x-full lg:translate-x-0'
@@ -285,7 +285,7 @@ export default function Layout() {
 
               {alertsOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl shadow-2xl overflow-hidden z-50"
+                  className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96 rounded-2xl shadow-2xl overflow-hidden z-50"
                   style={{
                     background: 'var(--color-surface-1)',
                     border: '1px solid var(--glass-border)',

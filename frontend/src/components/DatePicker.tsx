@@ -67,15 +67,23 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
     }
   }, [value])
 
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  )
+
   // Calculate if the popover should drop up or to the left based on available space
   useEffect(() => {
     if (isOpen && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect()
-      const spaceBelow = window.innerHeight - rect.bottom
-      const spaceRight = window.innerWidth - rect.right
+      const mobile = window.innerWidth < 640
+      setIsMobileViewport(mobile)
+      if (!mobile) {
+        const rect = containerRef.current.getBoundingClientRect()
+        const spaceBelow = window.innerHeight - rect.bottom
+        const spaceRight = window.innerWidth - rect.right
 
-      setDropUp(spaceBelow < 380)
-      setDropLeft(spaceRight < 320)
+        setDropUp(spaceBelow < 380)
+        setDropLeft(spaceRight < 320)
+      }
     }
   }, [isOpen])
 
@@ -126,11 +134,11 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
     : ''
 
   return (
-    <div ref={containerRef} className="relative inline-block" id="date-picker" style={{ zIndex: 30 }}>
+    <div ref={containerRef} className="relative inline-block" id="date-picker" style={{ zIndex: isOpen ? 60 : 20 }}>
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all hover:scale-[1.02]"
+        className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all hover:scale-[1.02] whitespace-nowrap"
         style={{
           background: 'var(--color-surface-2)',
           border: `1px solid ${isOpen ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
@@ -139,7 +147,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
         }}
         type="button"
       >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }} className="shrink-0">
           <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
           <line x1="16" y1="2" x2="16" y2="6" />
           <line x1="8" y1="2" x2="8" y2="6" />
@@ -149,7 +157,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
         {value && (
           <span
             onClick={(e) => { e.stopPropagation(); clearDate() }}
-            className="ml-1 hover:text-red-400 transition-colors cursor-pointer"
+            className="ml-0.5 hover:text-red-400 transition-colors cursor-pointer"
             title="Limpar data"
           >
             ✕
@@ -157,22 +165,33 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
         )}
       </button>
 
+      {/* Mobile Backdrop */}
+      {isOpen && isMobileViewport && (
+        <div
+          className="fixed inset-0 bg-black/50 backdrop-blur-[2px] z-40 sm:hidden"
+          onClick={() => setIsOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Calendar Popover */}
       {isOpen && (
         <div
           ref={popoverRef}
-          className="absolute z-50 rounded-xl overflow-hidden"
+          className={`${isMobileViewport ? 'fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2' : 'absolute'} z-50 rounded-2xl overflow-hidden`}
           style={{
-            ...(dropUp 
-              ? { bottom: '100%', marginBottom: '8px' } 
-              : { top: '100%', marginTop: '8px' }),
-            ...(dropLeft 
-              ? { right: 0 } 
-              : { left: 0 }),
+            ...(!isMobileViewport &&
+              (dropUp
+                ? { bottom: '100%', marginBottom: '8px' }
+                : { top: '100%', marginTop: '8px' })),
+            ...(!isMobileViewport &&
+              (dropLeft
+                ? { right: 0 }
+                : { left: 0 })),
             background: 'var(--color-surface-1)',
-            border: '1px solid rgba(0, 155, 152, 0.25)',
-            boxShadow: '0 20px 60px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0, 155, 152, 0.08)',
-            width: '300px',
+            border: '1px solid rgba(0, 155, 152, 0.3)',
+            boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5), 0 0 20px rgba(0, 155, 152, 0.1)',
+            width: 'min(300px, calc(100vw - 24px))',
             animation: 'fadeIn 0.15s ease-out',
           }}
         >

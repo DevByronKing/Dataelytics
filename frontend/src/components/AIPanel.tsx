@@ -204,12 +204,10 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
     <>
       {isOpen && (
         <div
-          className="ai-chat-window fixed z-50 flex flex-col overflow-hidden"
+          className="ai-chat-window fixed inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[420px] z-50 flex flex-col overflow-hidden"
           style={{
-            bottom: '16px',
-            right: '16px',
-            width: 'min(420px, calc(100vw - 32px))',
-            height: 'min(620px, calc(100vh - 32px))',
+            height: 'min(620px, calc(100dvh - 20px))',
+            maxHeight: 'calc(100vh - 20px)',
             background: 'var(--color-surface-1)',
             border: '1px solid rgba(0, 155, 152, 0.28)',
             boxShadow: '0 15px 50px rgba(0, 0, 0, 0.45), 0 0 20px rgba(0, 155, 152, 0.12)',
@@ -219,14 +217,14 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
         >
           {/* Header */}
           <div
-            className="ai-chat-header flex justify-between items-center px-5 py-3.5 border-b shrink-0"
+            className="ai-chat-header flex justify-between items-center px-3.5 sm:px-5 py-3 sm:py-3.5 border-b shrink-0 gap-2"
             style={{
               background: 'linear-gradient(90deg, var(--color-surface-2), var(--color-surface-1))',
               borderColor: 'var(--border-subtle)',
             }}
           >
-            <div>
-              <h2 className="text-sm font-bold flex items-center gap-2" style={{ color: 'var(--color-elis-teal-light)' }}>
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 flex-wrap" style={{ color: 'var(--color-elis-teal-light)' }}>
                 🤖 Copiloto Industrial Elis
                 <span
                   className="text-[9px] px-2 py-0.5 rounded-full font-bold"
@@ -235,7 +233,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
                   360° LIVE
                 </span>
               </h2>
-              <p className="text-[10px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+              <p className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
                 Contexto unificado: Expedição • Produção • D-1 • Estoque • ROI
               </p>
             </div>

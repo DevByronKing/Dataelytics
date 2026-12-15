@@ -164,10 +164,10 @@ export default function Estoque() {
   })
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }} id="estoque-view">
+    <div className="space-y-5 sm:space-y-6" style={{ animation: 'var(--animate-in)' }} id="estoque-view">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Gestão de Estoque & Insumos
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
@@ -175,7 +175,7 @@ export default function Estoque() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="w-full sm:w-auto flex items-center gap-2">
           <button
             onClick={() => {
               exportToExcel(
@@ -195,7 +195,7 @@ export default function Estoque() {
               )
               toast.info('Inventário exportado', 'Arquivo inventario_estoque_elis.xlsx baixado.')
             }}
-            className="px-3.5 py-2 rounded-lg text-xs font-semibold"
+            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-text-secondary)',
@@ -207,7 +207,7 @@ export default function Estoque() {
 
           <button
             onClick={abrirNovo}
-            className="px-4 py-2 rounded-lg text-xs font-bold text-white transition-transform hover:scale-105"
+            className="flex-1 sm:flex-initial justify-center px-4 py-2 rounded-lg text-xs font-bold text-white transition-transform hover:scale-105 whitespace-nowrap"
             style={{ background: 'var(--color-elis-teal)', boxShadow: '0 4px 10px rgba(0,155,152,0.3)' }}
           >
             + Novo Item
@@ -216,7 +216,7 @@ export default function Estoque() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         <EstoqueKPI icon="📦" label="Itens Cadastrados" value={String(resumo.total_itens)} sub={`${resumo.saudaveis} saudáveis`} />
         <EstoqueKPI
           icon="💰"
@@ -240,15 +240,148 @@ export default function Estoque() {
         />
       </div>
 
-      {/* Table */}
+      {/* Inventory: Mobile Operational Cards (<md) + Desktop Table (>=md) */}
       <div className="card-glass overflow-hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 border-b border-white/5 gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 sm:p-4 border-b border-white/5 gap-3">
           <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
             📋 Inventário Ativo da Planta CNN
           </h3>
           <FilterBar filters={filterConfigs} />
         </div>
-        <div className="overflow-auto" style={{ maxHeight: '55vh' }}>
+
+        {/* MOBILE CARD VIEW (< 768px) */}
+        <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          {loading ? (
+            <div className="text-center py-8 text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              Carregando inventário...
+            </div>
+          ) : filteredItens.length === 0 ? (
+            <div className="text-center py-8 text-xs px-4" style={{ color: 'var(--color-text-muted)' }}>
+              Nenhum item encontrado para os filtros aplicados.
+            </div>
+          ) : (
+            filteredItens.map(item => {
+              const cfg = STATUS_CFG[item.status] || STATUS_CFG.ok
+              const pct = item.estoque_minimo > 0 ? Math.min(100, (item.quantidade / item.estoque_minimo) * 100) : 100
+              return (
+                <div key={item.id} className="p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm leading-snug" style={{ color: 'var(--color-text-primary)' }}>
+                        {item.produto}
+                      </p>
+                      <p className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                        {CATEGORIAS[item.categoria]?.icon} {CATEGORIAS[item.categoria]?.label || item.categoria}
+                        {item.localizacao ? ` • ${item.localizacao}` : ''}
+                      </p>
+                    </div>
+                    <span
+                      className="px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider shrink-0"
+                      style={{ background: `${cfg.color}22`, color: cfg.color }}
+                    >
+                      {cfg.label}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl text-center" style={{ background: 'var(--color-surface-2)' }}>
+                    <div>
+                      <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Saldo</span>
+                      <strong className="font-mono text-xs">
+                        {Number(item.quantidade).toLocaleString('pt-BR')} {item.unidade}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Mínimo</span>
+                      <strong className="font-mono text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+                        {Number(item.estoque_minimo).toLocaleString('pt-BR')}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Valor Total</span>
+                      <strong className="font-mono text-xs">
+                        R$ {(item.quantidade * item.valor_unitario).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="progress-track" style={{ height: '10px' }}>
+                    <div
+                      className="progress-fill"
+                      style={{
+                        width: `${pct}%`,
+                        height: '100%',
+                        fontSize: '8px',
+                        borderRadius: '5px',
+                        background:
+                          pct <= 50
+                            ? 'var(--color-status-danger)'
+                            : pct < 100
+                            ? 'var(--color-status-warning)'
+                            : 'var(--color-status-ok)',
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <button
+                      onClick={() => {
+                        setMovItem(item)
+                        setMov({ tipo: 'entrada', quantidade: 0, observacao: '' })
+                      }}
+                      className="flex-1 py-2 rounded-lg text-xs font-bold"
+                      style={{
+                        background: 'var(--color-surface-3)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--color-elis-teal)',
+                      }}
+                    >
+                      ⟲ Movimentar
+                    </button>
+                    <button
+                      onClick={() => abrirHistorico(item)}
+                      className="px-3 py-2 rounded-lg text-xs font-bold"
+                      style={{
+                        background: 'var(--color-surface-3)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--color-text-secondary)',
+                      }}
+                      title="Auditoria"
+                    >
+                      📜
+                    </button>
+                    <button
+                      onClick={() => abrirEditar(item)}
+                      className="px-3 py-2 rounded-lg text-xs font-bold"
+                      style={{
+                        background: 'var(--color-surface-3)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--color-text-secondary)',
+                      }}
+                      title="Editar"
+                    >
+                      ✏️
+                    </button>
+                    <button
+                      onClick={() => handleExcluir(item)}
+                      className="px-3 py-2 rounded-lg text-xs font-bold"
+                      style={{
+                        background: 'var(--color-surface-3)',
+                        border: '1px solid var(--border-subtle)',
+                        color: 'var(--color-status-danger)',
+                      }}
+                      title="Excluir"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* DESKTOP TABLE VIEW (>= 768px) */}
+        <div className="hidden md:block overflow-auto" style={{ maxHeight: '55vh' }}>
           <table className="data-table">
             <thead>
               <tr>
@@ -333,7 +466,7 @@ export default function Estoque() {
                               setMovItem(item)
                               setMov({ tipo: 'entrada', quantidade: 0, observacao: '' })
                             }}
-                            className="px-2 py-1 rounded text-[10px] font-bold"
+                            className="px-2 py-1 rounded text-[10px] font-bold whitespace-nowrap"
                             style={{
                               background: 'var(--color-surface-3)',
                               border: '1px solid var(--border-subtle)',
@@ -635,17 +768,17 @@ export default function Estoque() {
 
 function EstoqueKPI({ icon, label, value, sub, accent }: { icon: string; label: string; value: string; sub: string; accent?: string }) {
   return (
-    <div className="card-glass p-4 rounded-xl">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="text-lg">{icon}</span>
-        <span className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
+    <div className="card-glass p-3.5 sm:p-4 rounded-xl min-w-0">
+      <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5 sm:mb-2">
+        <span className="text-base sm:text-lg shrink-0">{icon}</span>
+        <span className="text-[11px] sm:text-xs font-medium truncate" style={{ color: 'var(--color-text-muted)' }}>
           {label}
         </span>
       </div>
-      <p className="font-mono text-xl font-bold" style={{ color: accent || 'var(--color-text-primary)' }}>
+      <p className="font-mono text-base sm:text-xl font-bold break-words leading-tight" style={{ color: accent || 'var(--color-text-primary)' }}>
         {value}
       </p>
-      <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
+      <p className="text-[11px] sm:text-xs mt-1 leading-snug" style={{ color: 'var(--color-text-muted)' }}>
         {sub}
       </p>
     </div>

@@ -146,18 +146,18 @@ export default function DemoModal({ title, onClose }: DemoModalProps) {
             {detail.resumo}
           </p>
 
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {detail.metricas.map((m, i) => (
               <div
                 key={i}
-                className="p-3 rounded-xl text-center"
+                className="p-3 rounded-xl flex sm:flex-col items-center justify-between sm:justify-center text-left sm:text-center"
                 style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)' }}
               >
-                <p className="font-mono text-base font-extrabold" style={{ color: m.cor || 'var(--color-text-primary)' }}>
-                  {m.valor}
-                </p>
-                <p className="text-[10px] mt-1 uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
+                <p className="text-[11px] sm:text-[10px] sm:order-2 sm:mt-1 uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
                   {m.label}
+                </p>
+                <p className="font-mono text-sm sm:text-base font-extrabold sm:order-1" style={{ color: m.cor || 'var(--color-text-primary)' }}>
+                  {m.valor}
                 </p>
               </div>
             ))}

@@ -56,11 +56,11 @@ export default function Dashboard() {
       : [{ name: 'Hoje', label: 'Hoje', eficiencia: Number(resumo.eficiencia.toFixed(1)) || 92 }]
 
   return (
-    <div className="space-y-6 relative" style={{ animation: 'var(--animate-in)' }} id="dashboard-view">
+    <div className="space-y-5 sm:space-y-6 relative" style={{ animation: 'var(--animate-in)' }} id="dashboard-view">
       {/* Top Executive Toolbar */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-2 gap-3">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-1 gap-3">
         <div>
-          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Visão Executiva & Impacto Operacional
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
@@ -68,15 +68,15 @@ export default function Dashboard() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2.5 items-center">
+        <div className="w-full lg:w-auto flex flex-wrap gap-2 items-center">
           {/* Escopo Regional CNN Toggle */}
           <div
-            className="flex rounded-lg p-1 text-xs font-bold"
+            className="w-full sm:w-auto grid grid-cols-2 sm:flex rounded-lg p-1 text-xs font-bold"
             style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
           >
             <button
               onClick={() => setEscopoROI('planta')}
-              className="px-2.5 py-1.5 rounded-md transition-all"
+              className="px-2.5 py-1.5 rounded-md transition-all text-center"
               style={{
                 background: escopoROI === 'planta' ? 'var(--color-elis-teal)' : 'transparent',
                 color: escopoROI === 'planta' ? '#fff' : 'var(--color-text-secondary)',
@@ -86,7 +86,7 @@ export default function Dashboard() {
             </button>
             <button
               onClick={() => setEscopoROI('regional')}
-              className="px-2.5 py-1.5 rounded-md transition-all"
+              className="px-2.5 py-1.5 rounded-md transition-all text-center"
               style={{
                 background: escopoROI === 'regional' ? 'var(--color-elis-teal)' : 'transparent',
                 color: escopoROI === 'regional' ? '#fff' : 'var(--color-text-secondary)',
@@ -99,7 +99,7 @@ export default function Dashboard() {
 
           <button
             onClick={() => setShowIngestion(true)}
-            className="px-3 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center gap-1.5"
+            className="flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-elis-teal)',
@@ -114,7 +114,7 @@ export default function Dashboard() {
               exportToPDF('dashboard-view', `relatorio_executivo_elis_${selectedDate || 'hoje'}.pdf`)
               toast.info('Gerando PDF Executivo', 'O download iniciará em instantes.')
             }}
-            className="px-3 py-2 rounded-lg text-xs font-semibold transition-transform hover:scale-105 flex items-center gap-1.5"
+            className="flex-1 sm:flex-initial justify-center px-3 py-2 rounded-lg text-xs font-semibold transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-text-secondary)',
@@ -130,13 +130,13 @@ export default function Dashboard() {
 
       {/* ALERTA GLOBAL DE DÉBITO D-1 (Calculado de forma real a partir do dia anterior) */}
       {debitoD1 > 0 && (
-        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 flex items-start gap-4">
-          <div className="text-2xl mt-0.5">🚨</div>
-          <div className="flex-1">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-3.5 sm:p-4 flex items-start gap-3 sm:gap-4">
+          <div className="text-xl sm:text-2xl mt-0.5 shrink-0">🚨</div>
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
               <div>
-                <h2 className="text-red-400 font-bold text-sm inline-flex items-center m-0">
-                  Pressão de Capacidade: Carga Herdada do Turno Anterior (Débito D-1)
+                <h2 className="text-red-400 font-bold text-xs sm:text-sm inline-flex flex-wrap items-center m-0 leading-snug">
+                  <span>Pressão de Capacidade: Carga Herdada do Turno Anterior (Débito D-1)</span>
                   <HelpIcon text="Calculado automaticamente sobre o saldo de peso recebido ontem (D-1) que não foi expedido. Esse passivo consome horas de lavagem/calandra hoje, reduzindo a Eficiência Real." />
                 </h2>
                 <p className="text-red-400/85 text-xs mt-1 leading-relaxed max-w-3xl">
@@ -164,7 +164,7 @@ export default function Dashboard() {
                     tipo: 'atrasado',
                   })
                 }}
-                className="flex items-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-lg text-xs font-bold transition-transform hover:scale-105 shadow-lg disabled:opacity-50 shrink-0"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 whitespace-nowrap px-4 py-2.5 rounded-lg text-xs font-bold transition-transform hover:scale-105 shadow-lg disabled:opacity-50 shrink-0"
                 style={{ background: '#25D366', color: 'white' }}
                 title="Registrar e disparar alerta omnichannel"
               >
@@ -177,7 +177,7 @@ export default function Dashboard() {
       )}
 
       {/* KPI Row — clicável para abrir modal detalhado */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
         <KPICard
           label="Andamento Doca"
           value={`${andamentoPct}%`}
@@ -193,6 +193,7 @@ export default function Dashboard() {
           value={`${eficienciaReal.toFixed(1)}%`}
           icon="⚡"
           variant={eficienciaReal >= 94 ? 'success' : 'danger'}
+          className="col-span-2 lg:col-span-1"
           onClick={() => setActiveModal('eficiencia')}
         />
       </div>
@@ -200,8 +201,8 @@ export default function Dashboard() {
       {/* Tendência Real de 7 Dias + Calculadora Executiva de Custo Oculto & ROI */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Gráfico Real de 7 Dias */}
-        <div className="lg:col-span-2 card-glass p-6">
-          <div className="flex justify-between items-center mb-4">
+        <div className="lg:col-span-2 card-glass p-4 sm:p-6">
+          <div className="flex flex-wrap justify-between items-start sm:items-center gap-2 mb-4">
             <div>
               <h3 className="text-sm font-semibold flex items-center gap-2 m-0" style={{ color: 'var(--color-text-primary)' }}>
                 📈 Tendência Real de Eficiência (Últimos 7 dias)
@@ -211,7 +212,7 @@ export default function Dashboard() {
               </p>
             </div>
             <span
-              className="text-[10px] font-mono px-2.5 py-1 rounded-full font-bold"
+              className="text-[10px] font-mono px-2.5 py-1 rounded-full font-bold shrink-0"
               style={{ background: 'rgba(250, 204, 21, 0.14)', color: '#FACC15' }}
             >
               Linha Meta: 94%
@@ -220,17 +221,25 @@ export default function Dashboard() {
 
           <div className="h-52 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData}>
+              <AreaChart data={chartData} margin={{ top: 6, right: 6, left: -18, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorEf" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#009B98" stopOpacity={0.65} />
                     <stop offset="95%" stopColor="#009B98" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="label" stroke="var(--color-text-muted)" fontSize={11} tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="label"
+                  stroke="var(--color-text-muted)"
+                  fontSize={10}
+                  tickLine={false}
+                  axisLine={false}
+                  minTickGap={16}
+                  interval="preserveStartEnd"
+                />
                 <YAxis
                   stroke="var(--color-text-muted)"
-                  fontSize={11}
+                  fontSize={10}
                   tickLine={false}
                   axisLine={false}
                   domain={[(dataMin: number) => Math.max(0, Math.floor(dataMin - 6)), 100]}
@@ -261,7 +270,7 @@ export default function Dashboard() {
         </div>
 
         {/* Impacto Financeiro & ROI Escalável */}
-        <div className="card-glass p-6 flex flex-col justify-between">
+        <div className="card-glass p-4 sm:p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between gap-2 mb-1">
               <h3 className="text-sm font-semibold inline-flex items-center m-0" style={{ color: 'var(--color-text-primary)' }}>
@@ -328,14 +337,14 @@ export default function Dashboard() {
 
       {/* Middle row: Efficiency bar + quick stats */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 card-glass p-6">
+        <div className="lg:col-span-2 card-glass p-4 sm:p-6">
           <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-primary)' }}>
             ⚡ Eficiência da Planta (Bruta vs. Real)
             <HelpIcon text="A Barra Superior mostra a Eficiência Bruta (Saída / Entrada de hoje). A Barra Principal desconta o peso da carga herdada de ontem (Débito D-1) frente à meta corporativa de 94%." />
           </h3>
-          <div className="flex flex-col sm:flex-row sm:items-end gap-6 mb-4">
+          <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 mb-4">
             <div>
-              <p className="font-mono text-4xl font-bold" style={{ color: efColor }}>
+              <p className="font-mono text-3xl sm:text-4xl font-bold" style={{ color: efColor }}>
                 {eficienciaReal.toFixed(1)}%
               </p>
               <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
@@ -392,7 +401,7 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3 mt-4">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
             <MiniStat label="Recebido Hoje" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
             <MiniStat label="Expedido Hoje" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
             <MiniStat label="Saldo em Planta" value={`${(resumo.pendente / 1000).toFixed(1)}t`} color="var(--color-status-warning)" />
@@ -400,7 +409,7 @@ export default function Dashboard() {
         </div>
 
         {/* Expedition quick view */}
-        <div className="card-glass p-6">
+        <div className="card-glass p-4 sm:p-6">
           <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-primary)' }}>
             🚚 Farol da Expedição Hoje
           </h3>
@@ -417,8 +426,8 @@ export default function Dashboard() {
 
       {/* AI Insights 360° */}
       {insights && (
-        <div className="ai-panel p-6">
-          <div className="flex items-center justify-between mb-4">
+        <div className="ai-panel p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-semibold flex items-center gap-2 m-0" style={{ color: 'var(--color-elis-teal)' }}>
               🤖 Síntese Executiva IA (360°)
               <span
@@ -430,7 +439,7 @@ export default function Dashboard() {
             </h3>
             <button
               onClick={() => window.dispatchEvent(new CustomEvent('open-ai'))}
-              className="text-xs font-bold hover:underline"
+              className="text-xs font-bold hover:underline text-left sm:text-right"
               style={{ color: 'var(--color-elis-teal)' }}
             >
               Abrir Copiloto Interativo →
@@ -453,14 +462,14 @@ export default function Dashboard() {
               return (
                 <div
                   key={i}
-                  className="p-4 rounded-lg transition-all"
+                  className="p-3.5 sm:p-4 rounded-lg transition-all"
                   style={{
                     background: 'var(--color-surface-2)',
                     border: '1px solid var(--border-subtle)',
                     borderLeft: `3px solid ${borderColor}`,
                   }}
                 >
-                  <div className="text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--color-text-secondary)' }}>
+                  <div className="text-xs sm:text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--color-text-secondary)' }}>
                     {pText.split('**').map((part, j) =>
                       j % 2 === 1 ? (
                         <strong key={j} style={{ color: 'var(--color-text-primary)', fontWeight: 700 }}>
@@ -499,29 +508,31 @@ function KPICard({
   value,
   icon,
   variant,
+  className = '',
   onClick,
 }: {
   label: string
   value: string | number
   icon: string
   variant?: string
+  className?: string
   onClick?: () => void
 }) {
   return (
     <div
-      className={`kpi-card ${variant || ''}`}
+      className={`kpi-card ${variant || ''} ${className}`}
       onClick={onClick}
       role="button"
       tabIndex={0}
       onKeyDown={e => e.key === 'Enter' && onClick?.()}
     >
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
+      <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+        <span className="text-[11px] sm:text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
           {label}
         </span>
-        <span className="text-lg">{icon}</span>
+        <span className="text-base sm:text-lg">{icon}</span>
       </div>
-      <p className="font-mono text-2xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
+      <p className="font-mono text-xl sm:text-2xl font-bold" style={{ color: 'var(--color-text-primary)' }}>
         {value}
       </p>
       <span className="text-[10px] mt-1 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
@@ -533,11 +544,11 @@ function KPICard({
 
 function MiniStat({ label, value, color }: { label: string; value: string; color: string }) {
   return (
-    <div className="text-center p-3 rounded-lg" style={{ background: 'var(--color-surface-3)' }}>
-      <p className="font-mono text-lg font-bold" style={{ color }}>
+    <div className="text-center p-2.5 sm:p-3 rounded-lg" style={{ background: 'var(--color-surface-3)' }}>
+      <p className="font-mono text-base sm:text-lg font-bold" style={{ color }}>
         {value}
       </p>
-      <p className="text-[10px] mt-1" style={{ color: 'var(--color-text-muted)' }}>
+      <p className="text-[10px] mt-1 leading-tight" style={{ color: 'var(--color-text-muted)' }}>
         {label}
       </p>
     </div>

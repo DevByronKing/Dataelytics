@@ -119,7 +119,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
 
           {/* Mode Tabs */}
           <div
-            className="grid grid-cols-2 gap-2 p-1 rounded-xl"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2 p-1 rounded-xl"
             style={{ background: 'var(--color-surface-3)' }}
           >
             <button
@@ -150,7 +150,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                 <p className="text-[11px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--color-text-muted)' }}>
                   1. Destino dos Dados
                 </p>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     onClick={() => setTargetType('expedicao')}
                     className="p-3 rounded-xl text-left transition-all"
@@ -160,7 +160,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                     }}
                   >
                     <p className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>🚚 Programação de Expedição</p>
-                    <p className="text-[10px] mt-1 font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                    <p className="text-[10px] mt-1 font-mono break-words" style={{ color: 'var(--color-text-muted)' }}>
                       cliente, horario_planejado, peso_previsto_kg, turno
                     </p>
                   </button>
@@ -173,7 +173,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                     }}
                   >
                     <p className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>🏭 Pesagem de Produção</p>
-                    <p className="text-[10px] mt-1 font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                    <p className="text-[10px] mt-1 font-mono break-words" style={{ color: 'var(--color-text-muted)' }}>
                       cliente, tipo (entrada/saida), peso_kg, turno
                     </p>
                   </button>
@@ -181,7 +181,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
               </div>
 
               <div
-                className="border-2 border-dashed rounded-2xl p-6 text-center transition-colors cursor-pointer"
+                className="border-2 border-dashed rounded-2xl p-4 sm:p-6 text-center transition-colors cursor-pointer"
                 style={{
                   borderColor: 'rgba(0, 155, 152, 0.35)',
                   background: 'var(--color-surface-2)',
@@ -201,19 +201,19 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                   onChange={e => handleFileUpload(e.target.files?.[0])}
                 />
                 <div className="text-3xl mb-2">📥</div>
-                <p className="text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}>
-                  {uploading ? 'Processando planilha...' : 'Clique para selecionar ou arraste sua planilha .xlsx'}
+                <p className="text-xs sm:text-sm font-bold" style={{ color: 'var(--color-text-primary)' }}>
+                  {uploading ? 'Processando planilha...' : 'Toque para selecionar ou arraste sua planilha .xlsx'}
                 </p>
-                <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
+                <p className="text-[11px] sm:text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
                   Cálculo automático de semáforo de SLA (BRT) na importação • Máx. 10 MB
                 </p>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleDownloadTemplate}
-                  className="px-3.5 py-2 rounded-lg text-xs font-bold transition-colors"
+                  className="px-3.5 py-2.5 sm:py-2 rounded-lg text-xs font-bold transition-colors text-center"
                   style={{
                     background: 'var(--color-surface-3)',
                     color: 'var(--color-elis-teal)',
@@ -225,7 +225,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold"
+                  className="px-4 py-2 rounded-lg text-xs font-semibold text-center"
                   style={{ color: 'var(--color-text-muted)' }}
                 >
                   Fechar
@@ -235,10 +235,10 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
           ) : (
             <div className="space-y-4">
               <div
-                className="p-4 rounded-xl space-y-2.5"
+                className="p-3.5 sm:p-4 rounded-xl space-y-2.5"
                 style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>
                     Pipeline Desacoplado Regional CNN
                   </span>
@@ -254,7 +254,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                 </p>
               </div>
 
-              <div className="flex justify-end gap-2.5">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2.5">
                 <button
                   onClick={onClose}
                   className="px-4 py-2.5 rounded-lg text-xs font-semibold"

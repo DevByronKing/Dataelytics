@@ -44,11 +44,11 @@ export default function Producao() {
   const efBg = efExibida >= 94 ? 'rgba(52,211,153,0.06)' : 'rgba(239,68,68,0.06)'
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }} id="producao-view">
+    <div className="space-y-5 sm:space-y-6" style={{ animation: 'var(--animate-in)' }} id="producao-view">
       {/* Header & Actions */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
         <div>
-          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Eficiência da Produção
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
@@ -56,10 +56,10 @@ export default function Producao() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
           <button
             onClick={() => setShowIngestion(true)}
-            className="px-3.5 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105"
+            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-elis-teal)',
@@ -85,7 +85,7 @@ export default function Producao() {
               )
               toast.info('Relatório exportado', 'Dados de produção por cliente salvos em .xlsx.')
             }}
-            className="px-3 py-2 rounded-lg text-xs font-semibold"
+            className="px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
             style={{
               background: 'var(--color-surface-2)',
               color: 'var(--color-text-secondary)',
@@ -100,7 +100,7 @@ export default function Producao() {
       </div>
 
       {/* Main KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
         <ProdCard
           icon="📥"
           label="Peso Recebido (Entrada)"
@@ -133,28 +133,28 @@ export default function Producao() {
       </div>
 
       {/* Giant Progress Bar */}
-      <div className="card-glass p-6" style={{ background: efBg }}>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
+      <div className="card-glass p-4 sm:p-6" style={{ background: efBg }}>
+        <div className="flex items-center justify-between mb-3 gap-2">
+          <h3 className="text-xs sm:text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
             Rendimento Global da Planta
           </h3>
           <span
-            className="text-xs font-mono px-2.5 py-1 rounded font-bold"
+            className="text-xs font-mono px-2.5 py-1 rounded font-bold shrink-0"
             style={{ background: 'var(--color-surface-3)', color: efColor }}
           >
             Meta: ≥ 94%
           </span>
         </div>
 
-        <div className="progress-track relative" style={{ height: '40px' }}>
+        <div className="progress-track relative" style={{ height: '36px' }}>
           <div
             className={`progress-fill ${efExibida >= 94 ? 'meta-ok' : ''}`}
             style={{
               width: `${Math.min(100, efExibida)}%`,
               background: efExibida >= 94 ? undefined : efColor,
-              fontSize: '1rem',
+              fontSize: '0.9rem',
               height: '100%',
-              borderRadius: '20px',
+              borderRadius: '18px',
             }}
           >
             {efExibida.toFixed(1)}%
@@ -178,7 +178,7 @@ export default function Producao() {
           <span>100%</span>
         </div>
 
-        <div className="mt-4 p-3 rounded-lg font-mono text-sm" style={{ background: 'var(--color-surface-2)' }}>
+        <div className="mt-4 p-2.5 sm:p-3 rounded-lg font-mono text-xs sm:text-sm overflow-x-auto whitespace-nowrap" style={{ background: 'var(--color-surface-2)' }}>
           <span style={{ color: efColor }}>{'█'.repeat(Math.round(efExibida / 5))}</span>
           <span style={{ color: 'var(--color-surface-4)' }}>
             {'░'.repeat(Math.max(0, 20 - Math.round(efExibida / 5)))}
@@ -188,7 +188,7 @@ export default function Producao() {
           </span>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-4 text-xs" style={{ color: 'var(--color-text-muted)' }}>
+        <div className="mt-3 flex flex-wrap items-center gap-3 sm:gap-4 text-xs" style={{ color: 'var(--color-text-muted)' }}>
           <span>
             📦 Saldo em Processamento:{' '}
             <strong style={{ color: 'var(--color-status-warning)' }}>
@@ -206,15 +206,86 @@ export default function Producao() {
         </div>
       </div>
 
-      {/* Per-client table */}
+      {/* Per-client Efficiency: Mobile Cards (<md) + Desktop Table (>=md) */}
       <div className="card-glass overflow-hidden">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 border-b border-white/5 gap-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 sm:p-4 border-b border-white/5 gap-3">
           <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
             📊 Eficiência Granular por Contrato
           </h3>
           <FilterBar filters={filterConfigs} />
         </div>
-        <div className="overflow-auto" style={{ maxHeight: '50vh' }}>
+
+        {/* MOBILE CARD VIEW (< 768px) */}
+        <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+          {loading ? (
+            <div className="text-center py-8 text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              Carregando...
+            </div>
+          ) : filteredClientes.length === 0 ? (
+            <div className="text-center py-8 text-xs px-4" style={{ color: 'var(--color-text-muted)' }}>
+              Nenhum contrato encontrado para o filtro selecionado.
+            </div>
+          ) : (
+            filteredClientes.map((c, i) => {
+              const ef = Number(c.eficiencia) || 0
+              const efClr =
+                ef >= 94
+                  ? 'var(--color-verde-sustentavel)'
+                  : ef > 0
+                  ? 'var(--color-status-danger)'
+                  : 'var(--color-text-muted)'
+              const dotClass =
+                c.status === 'concluido'
+                  ? 'done'
+                  : c.status === 'atrasado'
+                  ? 'danger'
+                  : c.status === 'proximo'
+                  ? 'warning'
+                  : 'ok'
+
+              return (
+                <div key={i} className="p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className={`status-dot ${dotClass}`} />
+                      <button
+                        onClick={() => setSelectedClient(c.cliente)}
+                        className="font-bold text-sm hover:underline text-left truncate"
+                        style={{ color: 'var(--color-text-primary)' }}
+                      >
+                        {c.cliente}
+                      </button>
+                    </div>
+                    <span className="font-mono text-sm font-extrabold shrink-0" style={{ color: efClr }}>
+                      {ef.toFixed(1)}%
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl text-xs" style={{ background: 'var(--color-surface-2)' }}>
+                    <div>
+                      <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Previsto</span>
+                      <strong className="font-mono">{c.peso_previsto.toLocaleString('pt-BR')} kg</strong>
+                    </div>
+                    <div>
+                      <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Expedido</span>
+                      <strong className="font-mono">{c.peso_expedido.toLocaleString('pt-BR')} kg</strong>
+                    </div>
+                  </div>
+
+                  <div className="progress-track" style={{ height: '12px' }}>
+                    <div
+                      className={`progress-fill ${ef >= 94 ? 'meta-ok' : ''}`}
+                      style={{ width: `${Math.min(100, ef)}%`, fontSize: '8px', height: '100%', borderRadius: '6px' }}
+                    />
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* DESKTOP TABLE VIEW (>= 768px) */}
+        <div className="hidden md:block overflow-auto" style={{ maxHeight: '50vh' }}>
           <table className="data-table">
             <thead>
               <tr>

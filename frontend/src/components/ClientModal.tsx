@@ -82,7 +82,7 @@ export default function ClientModal({ clienteNome, onClose }: ClientModalProps) 
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div
                   className="p-3.5 rounded-xl"
                   style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)' }}
@@ -91,7 +91,7 @@ export default function ClientModal({ clienteNome, onClose }: ClientModalProps) 
                     Status & Risco SLA
                   </p>
                   <p className="text-sm font-bold flex items-center gap-2" style={{ color: riskColor }}>
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: riskColor }} />
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: riskColor }} />
                     Contrato Ativo (Risco {ficha?.risco || 'Baixo'})
                   </p>
                 </div>
@@ -126,7 +126,7 @@ export default function ClientModal({ clienteNome, onClose }: ClientModalProps) 
                   <p className="text-[10px] mt-0.5" style={{ color: 'var(--color-text-secondary)' }}>
                     {ficha?.contato_cargo}
                   </p>
-                  <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-elis-teal)' }}>
+                  <p className="text-[10px] font-mono mt-0.5 break-all" style={{ color: 'var(--color-elis-teal)' }}>
                     {ficha?.contato_canal}
                   </p>
                 </div>

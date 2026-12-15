@@ -134,23 +134,23 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center relative overflow-hidden py-8" style={{ background: bg, transition: 'background 0.4s' }}>
+    <div className="min-h-screen min-h-[100dvh] flex items-center justify-center relative overflow-hidden py-10 sm:py-8 px-3 sm:px-4" style={{ background: bg, transition: 'background 0.4s' }}>
       <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[60%] rounded-full blur-[130px] pointer-events-none" style={{ background: '#009B98', opacity: isLight ? 0.08 : 0.14 }} />
       <div className="absolute bottom-[-20%] right-[-10%] w-[40%] h-[50%] rounded-full blur-[130px] pointer-events-none" style={{ background: '#002D72', opacity: isLight ? 0.06 : 0.12 }} />
 
       <button
         onClick={() => setIsLight(!isLight)}
-        className="absolute top-6 right-6 z-20 w-10 h-10 rounded-full flex items-center justify-center transition-all hover:scale-110"
+        className="absolute top-3 right-3 sm:top-6 sm:right-6 z-20 w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-all hover:scale-110"
         style={{
           background: isLight ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.08)',
           border: `1px solid ${isLight ? 'rgba(15,23,42,0.1)' : 'rgba(255,255,255,0.1)'}`,
         }}
         title={isLight ? 'Modo Escuro' : 'Modo Claro'}
       >
-        <span className="text-lg">{isLight ? '🌙' : '☀️'}</span>
+        <span className="text-base sm:text-lg">{isLight ? '🌙' : '☀️'}</span>
       </button>
 
-      <div className="relative z-10 w-full max-w-md mx-3 sm:mx-4">
+      <div className="relative z-10 w-full max-w-md">
         <div
           className="rounded-2xl p-5 sm:p-8 backdrop-blur-md shadow-2xl"
           style={{
@@ -159,10 +159,10 @@ export default function Login() {
             boxShadow: `0 24px 64px rgba(0, 0, 0, ${isLight ? '0.08' : '0.45'})`,
           }}
         >
-          <div className="flex flex-col items-center mb-6">
-            <img src={elisLogo} alt="Elis Logo" className="w-16 h-16 object-contain mb-3 drop-shadow-[0_0_20px_rgba(0,155,152,0.4)]" />
-            <h1 className="text-2xl font-extrabold tracking-widest" style={{ color: textPrimary }}>DATAELYTICS</h1>
-            <p className="text-[11px] mt-1 tracking-wider font-semibold" style={{ color: '#009B98' }}>
+          <div className="flex flex-col items-center mb-5 sm:mb-6 text-center">
+            <img src={elisLogo} alt="Elis Logo" className="w-14 h-14 sm:w-16 sm:h-16 object-contain mb-2.5 sm:mb-3 drop-shadow-[0_0_20px_rgba(0,155,152,0.4)]" />
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-widest m-0" style={{ color: textPrimary }}>DATAELYTICS</h1>
+            <p className="text-[10px] sm:text-[11px] mt-1 tracking-wider font-semibold" style={{ color: '#009B98' }}>
               INTELIGÊNCIA OPERACIONAL • REGIONAL CNN
             </p>
           </div>

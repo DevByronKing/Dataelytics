@@ -115,30 +115,32 @@ function TotalPrevistoContent({ expedicoes, stats }: { expedicoes: Expedicao[]; 
         Lista completa das expedições previstas para o dia selecionado, ordenadas por horário planejado.
       </p>
 
-      <table className="kpi-modal-table">
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Horário</th>
-            <th>Peso (kg)</th>
-            <th>Turno</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.map((exp) => (
-            <tr key={exp.id}>
-              <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
-              <td style={{ textTransform: 'capitalize' }}>{exp.turno}</td>
-              <td>
-                <StatusBadge status={exp.status} />
-              </td>
+      <div className="kpi-modal-table-wrap">
+        <table className="kpi-modal-table">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Horário</th>
+              <th>Peso (kg)</th>
+              <th>Turno</th>
+              <th>Status</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {sorted.map((exp) => (
+              <tr key={exp.id}>
+                <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
+                <td style={{ textTransform: 'capitalize' }}>{exp.turno}</td>
+                <td>
+                  <StatusBadge status={exp.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {sorted.length === 0 && <EmptyState text="Nenhuma expedição prevista para este dia." />}
     </>
@@ -167,45 +169,47 @@ function ExpedidosContent({ expedicoes, stats }: { expedicoes: Expedicao[]; stat
         Expedições concluídas com sucesso. Mostra horário real de expedição e se foi no prazo.
       </p>
 
-      <table className="kpi-modal-table">
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Planejado</th>
-            <th>Real</th>
-            <th>Peso (kg)</th>
-            <th>Pontualidade</th>
-          </tr>
-        </thead>
-        <tbody>
-          {concluidos.map((exp) => {
-            const noPrazo = exp.horario_real && exp.horario_real <= exp.horario_planejado
-            return (
-              <tr key={exp.id}>
-                <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
-                <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-status-ok)' }}>
-                  {exp.horario_real || '—'}
-                </td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>
-                  {exp.peso_expedido_kg.toLocaleString('pt-BR')}
-                </td>
-                <td>
-                  <span
-                    className="status-badge"
-                    style={{
-                      background: noPrazo ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                      color: noPrazo ? 'var(--color-status-ok)' : 'var(--color-status-warning)',
-                    }}
-                  >
-                    {noPrazo ? '✅ No prazo' : '⚠️ Atrasou'}
-                  </span>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <div className="kpi-modal-table-wrap">
+        <table className="kpi-modal-table">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Planejado</th>
+              <th>Real</th>
+              <th>Peso (kg)</th>
+              <th>Pontualidade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {concluidos.map((exp) => {
+              const noPrazo = exp.horario_real && exp.horario_real <= exp.horario_planejado
+              return (
+                <tr key={exp.id}>
+                  <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-status-ok)' }}>
+                    {exp.horario_real || '—'}
+                  </td>
+                  <td style={{ fontFamily: 'var(--font-mono)' }}>
+                    {exp.peso_expedido_kg.toLocaleString('pt-BR')}
+                  </td>
+                  <td>
+                    <span
+                      className="status-badge"
+                      style={{
+                        background: noPrazo ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                        color: noPrazo ? 'var(--color-status-ok)' : 'var(--color-status-warning)',
+                      }}
+                    >
+                      {noPrazo ? '✅ No prazo' : '⚠️ Atrasou'}
+                    </span>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {concluidos.length === 0 && <EmptyState text="Nenhuma expedição concluída até o momento." />}
     </>
@@ -263,49 +267,51 @@ function AtrasadosContent({ expedicoes, stats }: { expedicoes: Expedicao[]; stat
         </div>
       )}
 
-      <table className="kpi-modal-table">
-        <thead>
-          <tr>
-            <th>Prioridade</th>
-            <th>Cliente</th>
-            <th>Planejado</th>
-            <th>Atraso</th>
-            <th>Peso (kg)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {atrasados.map((exp, idx) => (
-            <tr key={exp.id}>
-              <td>
-                <span
+      <div className="kpi-modal-table-wrap">
+        <table className="kpi-modal-table">
+          <thead>
+            <tr>
+              <th>Prioridade</th>
+              <th>Cliente</th>
+              <th>Planejado</th>
+              <th>Atraso</th>
+              <th>Peso (kg)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {atrasados.map((exp, idx) => (
+              <tr key={exp.id}>
+                <td>
+                  <span
+                    style={{
+                      background: idx === 0 ? 'var(--color-status-danger)' : idx < 3 ? 'var(--color-status-warning)' : 'var(--color-surface-4)',
+                      color: idx < 3 ? 'white' : 'var(--color-text-secondary)',
+                      padding: '0.15rem 0.5rem',
+                      borderRadius: '999px',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                    }}
+                  >
+                    #{idx + 1}
+                  </span>
+                </td>
+                <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
+                <td
                   style={{
-                    background: idx === 0 ? 'var(--color-status-danger)' : idx < 3 ? 'var(--color-status-warning)' : 'var(--color-surface-4)',
-                    color: idx < 3 ? 'white' : 'var(--color-text-secondary)',
-                    padding: '0.15rem 0.5rem',
-                    borderRadius: '999px',
-                    fontSize: '0.7rem',
-                    fontWeight: 700,
+                    fontFamily: 'var(--font-mono)',
+                    color: 'var(--color-status-danger)',
+                    fontWeight: 600,
                   }}
                 >
-                  #{idx + 1}
-                </span>
-              </td>
-              <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
-              <td
-                style={{
-                  fontFamily: 'var(--font-mono)',
-                  color: 'var(--color-status-danger)',
-                  fontWeight: 600,
-                }}
-              >
-                {calcAtraso(exp.horario_planejado)}
-              </td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                  {calcAtraso(exp.horario_planejado)}
+                </td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {atrasados.length === 0 && <EmptyState text="🎉 Nenhuma expedição atrasada! Tudo em dia." />}
     </>
@@ -385,7 +391,7 @@ function EficienciaContent({
           <h4 style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginBottom: '0.5rem', marginTop: '1rem' }}>
             📊 Breakdown por Turno
           </h4>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.5rem', marginBottom: '1rem' }}>
             {Object.entries(porTurno).map(([turno, vals]) => {
               const ef = vals.previsto > 0 ? (vals.expedido / vals.previsto) * 100 : 0
               return (
@@ -417,47 +423,49 @@ function EficienciaContent({
       <h4 style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginBottom: '0.5rem' }}>
         📦 Eficiência por Cliente
       </h4>
-      <table className="kpi-modal-table">
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Previsto (kg)</th>
-            <th>Expedido (kg)</th>
-            <th>Eficiência</th>
-          </tr>
-        </thead>
-        <tbody>
-          {porCliente.map((c, idx) => {
-            const barColor =
-              c.eficiencia >= 94
-                ? 'var(--color-status-ok)'
-                : c.eficiencia > 0
-                ? 'var(--color-status-warning)'
-                : 'var(--color-surface-4)'
-            return (
-              <tr key={idx}>
-                <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{c.cliente}</td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{c.peso_previsto.toLocaleString('pt-BR')}</td>
-                <td style={{ fontFamily: 'var(--font-mono)' }}>{c.peso_expedido.toLocaleString('pt-BR')}</td>
-                <td>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: barColor }}>
-                    {c.eficiencia.toFixed(1)}%
-                  </span>
-                  <div className="modal-eff-bar">
-                    <div
-                      className="modal-eff-bar-fill"
-                      style={{
-                        width: `${Math.min(100, c.eficiencia)}%`,
-                        background: barColor,
-                      }}
-                    />
-                  </div>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <div className="kpi-modal-table-wrap">
+        <table className="kpi-modal-table">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Previsto (kg)</th>
+              <th>Expedido (kg)</th>
+              <th>Eficiência</th>
+            </tr>
+          </thead>
+          <tbody>
+            {porCliente.map((c, idx) => {
+              const barColor =
+                c.eficiencia >= 94
+                  ? 'var(--color-status-ok)'
+                  : c.eficiencia > 0
+                  ? 'var(--color-status-warning)'
+                  : 'var(--color-surface-4)'
+              return (
+                <tr key={idx}>
+                  <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{c.cliente}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)' }}>{c.peso_previsto.toLocaleString('pt-BR')}</td>
+                  <td style={{ fontFamily: 'var(--font-mono)' }}>{c.peso_expedido.toLocaleString('pt-BR')}</td>
+                  <td className="whitespace-nowrap">
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: barColor }}>
+                      {c.eficiencia.toFixed(1)}%
+                    </span>
+                    <div className="modal-eff-bar">
+                      <div
+                        className="modal-eff-bar-fill"
+                        style={{
+                          width: `${Math.min(100, c.eficiencia)}%`,
+                          background: barColor,
+                        }}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {porCliente.length === 0 && <EmptyState text="Sem dados de produção por cliente para este dia." />}
     </>
@@ -485,30 +493,32 @@ function AndamentoContent({ expedicoes, stats }: { expedicoes: Expedicao[]; stat
         Acompanhamento das atividades que <strong>ainda estão em andamento</strong> (não concluídas).
       </p>
 
-      <table className="kpi-modal-table">
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Horário Previsto</th>
-            <th>Peso (kg)</th>
-            <th>Turno</th>
-            <th>Status Atual</th>
-          </tr>
-        </thead>
-        <tbody>
-          {emAndamento.map((exp) => (
-            <tr key={exp.id}>
-              <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
-              <td style={{ textTransform: 'capitalize' }}>{exp.turno}</td>
-              <td>
-                <StatusBadge status={exp.status} />
-              </td>
+      <div className="kpi-modal-table-wrap">
+        <table className="kpi-modal-table">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Horário Previsto</th>
+              <th>Peso (kg)</th>
+              <th>Turno</th>
+              <th>Status Atual</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {emAndamento.map((exp) => (
+              <tr key={exp.id}>
+                <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
+                <td style={{ textTransform: 'capitalize' }}>{exp.turno}</td>
+                <td>
+                  <StatusBadge status={exp.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {emAndamento.length === 0 && <EmptyState text="🚀 Todas as atividades do dia foram concluídas!" />}
     </>
@@ -527,30 +537,32 @@ function StatusListContent({ expedicoes, statusTarget, emptyText }: { expedicoes
         Lista de expedições com o status selecionado.
       </p>
 
-      <table className="kpi-modal-table">
-        <thead>
-          <tr>
-            <th>Cliente</th>
-            <th>Horário Previsto</th>
-            <th>Peso (kg)</th>
-            <th>Turno</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((exp) => (
-            <tr key={exp.id}>
-              <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
-              <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
-              <td style={{ textTransform: 'capitalize' }}>{exp.turno}</td>
-              <td>
-                <StatusBadge status={exp.status} />
-              </td>
+      <div className="kpi-modal-table-wrap">
+        <table className="kpi-modal-table">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th>Horário Previsto</th>
+              <th>Peso (kg)</th>
+              <th>Turno</th>
+              <th>Status</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filtered.map((exp) => (
+              <tr key={exp.id}>
+                <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{exp.cliente}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.horario_planejado}</td>
+                <td style={{ fontFamily: 'var(--font-mono)' }}>{exp.peso_previsto_kg.toLocaleString('pt-BR')}</td>
+                <td style={{ textTransform: 'capitalize' }}>{exp.turno}</td>
+                <td>
+                  <StatusBadge status={exp.status} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       {filtered.length === 0 && <EmptyState text={emptyText} />}
     </>

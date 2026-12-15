@@ -34,10 +34,10 @@ export default function Logistica() {
   }, [])
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 mb-2">
+    <div className="space-y-5 sm:space-y-6" style={{ animation: 'var(--animate-in)' }}>
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 mb-1">
         <div>
-          <h1 className="text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             Controle Logístico & Malha de Frota
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
@@ -45,10 +45,10 @@ export default function Logistica() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
           <Link
             to="/motorista"
-            className="px-3.5 py-2 rounded-lg text-xs font-bold no-underline transition-transform hover:scale-105 flex items-center gap-1.5"
+            className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-lg text-xs font-bold no-underline transition-transform hover:scale-105 flex items-center gap-1.5"
             style={{
               background: 'rgba(0, 155, 152, 0.14)',
               color: 'var(--color-elis-teal)',
@@ -59,7 +59,7 @@ export default function Logistica() {
           </Link>
 
           <select
-            className="text-xs px-3 py-2 rounded-lg outline-none"
+            className="flex-1 sm:flex-initial text-xs px-3 py-2 rounded-lg outline-none"
             style={{
               background: 'var(--color-surface-2)',
               border: '1px solid var(--border-subtle)',
@@ -78,7 +78,7 @@ export default function Logistica() {
           <div className="flex rounded-lg p-1" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
             <button
               onClick={() => setViewMode('list')}
-              className="px-3 py-1.5 text-xs font-bold rounded-md transition-all"
+              className="px-3 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap"
               style={{
                 background: viewMode === 'list' ? 'var(--color-elis-teal)' : 'transparent',
                 color: viewMode === 'list' ? '#fff' : 'var(--color-text-muted)',
@@ -88,7 +88,7 @@ export default function Logistica() {
             </button>
             <button
               onClick={() => setViewMode('gantt')}
-              className="px-3 py-1.5 text-xs font-bold rounded-md transition-all"
+              className="px-3 py-1.5 text-xs font-bold rounded-md transition-all whitespace-nowrap"
               style={{
                 background: viewMode === 'gantt' ? 'var(--color-elis-teal)' : 'transparent',
                 color: viewMode === 'gantt' ? '#fff' : 'var(--color-text-muted)',
@@ -101,7 +101,7 @@ export default function Logistica() {
       </div>
 
       {/* Global KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <LogisticaKPICard
           title="OTD (Entregas no Prazo)"
           value="91.4%"
@@ -130,14 +130,14 @@ export default function Logistica() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 flex flex-col">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="lg:col-span-2 flex flex-col min-w-0">
           {viewMode === 'list' ? (
-            <div className="card-glass p-6 rounded-xl flex-1">
-              <h3 className="font-bold text-base mb-4 m-0" style={{ color: 'var(--color-text-primary)' }}>
+            <div className="card-glass p-4 sm:p-6 rounded-xl flex-1">
+              <h3 className="font-bold text-sm sm:text-base mb-4 m-0" style={{ color: 'var(--color-text-primary)' }}>
                 Posição da Frota Regional CNN
               </h3>
-              <div className="space-y-3.5 mt-4">
+              <div className="space-y-3 sm:space-y-3.5 mt-3 sm:mt-4">
                 {fleet
                   .filter(f => statusFiltro === 'todos' || f.status === statusFiltro)
                   .map(truck => (
@@ -150,8 +150,8 @@ export default function Logistica() {
           )}
         </div>
 
-        <div className="card-glass p-6 rounded-xl flex flex-col gap-5">
-          <h3 className="font-bold text-base m-0" style={{ color: 'var(--color-text-primary)' }}>
+        <div className="card-glass p-4 sm:p-6 rounded-xl flex flex-col gap-4 sm:gap-5">
+          <h3 className="font-bold text-sm sm:text-base m-0" style={{ color: 'var(--color-text-primary)' }}>
             Indicadores de Malha
           </h3>
 
@@ -202,7 +202,7 @@ export default function Logistica() {
             </p>
             <Link
               to="/motorista"
-              className="block text-center py-2 rounded-lg text-xs font-bold text-white no-underline transition-transform hover:scale-[1.02]"
+              className="block text-center py-2.5 sm:py-2 rounded-lg text-xs font-bold text-white no-underline transition-transform hover:scale-[1.02]"
               style={{ background: 'var(--color-elis-teal)' }}
             >
               Simular Visão do Motorista →
@@ -231,26 +231,26 @@ function LogisticaKPICard({
 }) {
   return (
     <div
-      className="card-glass p-5 rounded-xl flex items-center justify-between kpi-card"
+      className="card-glass p-3.5 sm:p-5 rounded-xl flex items-center justify-between gap-2 kpi-card"
       onClick={onClick}
       role="button"
       tabIndex={0}
       onKeyDown={e => e.key === 'Enter' && onClick?.()}
     >
-      <div>
-        <p className="text-xs font-medium mb-1" style={{ color: 'var(--color-text-muted)' }}>
+      <div className="min-w-0">
+        <p className="text-[11px] sm:text-xs font-medium mb-1 leading-tight" style={{ color: 'var(--color-text-muted)' }}>
           {title}
         </p>
-        <p className="text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>
+        <p className="text-xl sm:text-2xl font-bold font-mono" style={{ color: accent || 'var(--color-text-primary)' }}>
           {value}
         </p>
         {onClick && (
-          <span className="text-[10px] mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
+          <span className="text-[10px] mt-1.5 sm:mt-2 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
             Clique para detalhes
           </span>
         )}
       </div>
-      <div className="text-3xl opacity-80">{icon}</div>
+      <div className="text-2xl sm:text-3xl opacity-80 shrink-0">{icon}</div>
     </div>
   )
 }
