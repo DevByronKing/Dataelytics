@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { apiFetch } from '../lib/supabase';
+import { createRequestGuard } from '../lib/requestGuard';
 import { useOmnichannel } from './NotificationPreviewModal';
 
 interface AIPanelProps {
   date?: string;
+  planta?: string;
 }
 
 interface ChatMessage {
@@ -15,30 +17,38 @@ interface ChatMessage {
 
 const QUICK_PROMPTS = [
   {
-    label: '📉 Impacto Débito D-1',
-    prompt: 'Qual o impacto atual do Débito D-1 na Eficiência Real da planta e qual cliente é o principal gargalo?',
+    label: '⚡ Eficiência Oficial',
+    prompt: 'Qual a Eficiência da Planta oficial para a data e planta selecionadas? Explique a base de cálculo e se há dados parciais ou mock.',
   },
   {
-    label: '💰 Custo Oculto & ROI',
-    prompt: 'Qual o custo oculto mensal atual e quanto podemos economizar por ano escalando na Regional CNN?',
+    label: '📉 Passivo D-1',
+    prompt: 'Existe passivo estimado de D-1 para a data selecionada?',
+  },
+  {
+    label: '💰 Custo Oculto (Estimativa)',
+    prompt: 'Qual a estimativa paramétrica de custo oculto mensal dos últimos 30 dias?',
   },
   {
     label: '📦 Estoque Crítico',
     prompt: 'Quais itens de estoque estão críticos ou abaixo do mínimo na planta agora?',
   },
-  {
-    label: '⚙️ OEE & Máquinas',
-    prompt: 'Analise o OEE das máquinas e sugira como compensar a manutenção da Lavadora Contínua.',
-  },
 ];
 
-export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
+}
+
+export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const guardRef = useRef(createRequestGuard());
+  const lastLoadedKeyRef = useRef<string | undefined>(undefined);
   const { broadcastDelays, sending } = useOmnichannel();
+
+  const filterKey = `${date || '__hoje__'}::${planta || '__todas__'}`;
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -55,39 +65,72 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
   }, [messages, loading]);
 
   const loadInitialAnalysis = useCallback(async () => {
+    const token = guardRef.current.next();
     setLoading(true);
     try {
       const res = await apiFetch('/ai/chat', {
         method: 'POST',
+        signal: token.signal,
         body: JSON.stringify({
           message:
-            'Faça uma análise operacional 360° da planta hoje em 4 blocos curtos: (1) Eficiência Real e impacto do Débito D-1, (2) Expedições atrasadas e gargalos, (3) Alertas de Estoque e OEE, (4) Plano de ação imediato com impacto financeiro.',
+            'Faça uma análise operacional objetiva da data e planta selecionadas em blocos curtos: (1) Eficiência da Planta oficial (ou informe se está indisponível), (2) Expedições atrasadas/pendentes, (3) Alertas de Estoque, (4) Qualidade dos dados (mock/parciais/estimativas).',
           date: date || undefined,
+          planta: planta || undefined,
         }),
       });
+      if (!token.isLatest()) return;
       setMessages([{ role: 'system', text: res.data.answer, model: res.data.model }]);
-    } catch {
+    } catch (e) {
+      if (isAbortError(e) || !token.isLatest()) return;
+      const msg = e instanceof Error ? e.message : 'Tente novamente.';
       setMessages([
         {
           role: 'system',
-          text: '⚠️ Não foi possível consultar o motor de IA neste instante. Tente enviar sua pergunta abaixo.',
+          text: `⚠️ Erro ao consultar o Copiloto IA: ${msg}`,
         },
       ]);
     } finally {
+      if (token.isLatest()) {
+        setLoading(false);
+      }
+    }
+  }, [date, planta]);
+
+  // Abort pending requests and clear stale messages when filter changes
+  useEffect(() => {
+    const guard = guardRef.current;
+    if (lastLoadedKeyRef.current !== undefined && lastLoadedKeyRef.current !== filterKey) {
+      guard.abort();
+      setMessages([]);
       setLoading(false);
     }
-  }, [date]);
-
-  useEffect(() => {
-    if (isOpen && messages.length === 0) {
+    if (isOpen && (lastLoadedKeyRef.current !== filterKey || messages.length === 0)) {
+      lastLoadedKeyRef.current = filterKey;
       loadInitialAnalysis();
     }
-  }, [isOpen, messages.length, loadInitialAnalysis]);
+    return () => {
+      guard.abort();
+    };
+  }, [isOpen, filterKey, loadInitialAnalysis, messages.length]);
+
+  // Refresh diagnosis when data mutates (e.g. driver delivery confirmation)
+  useEffect(() => {
+    const onRefresh = () => {
+      if (isOpen) {
+        loadInitialAnalysis();
+      } else {
+        lastLoadedKeyRef.current = undefined;
+      }
+    };
+    window.addEventListener('data-refresh', onRefresh);
+    return () => window.removeEventListener('data-refresh', onRefresh);
+  }, [isOpen, loadInitialAnalysis]);
 
   const askQuestion = async (questionText: string) => {
     const clean = questionText.trim();
     if (!clean || loading) return;
 
+    const token = guardRef.current.next();
     setInputValue('');
     setMessages(prev => [...prev, { role: 'user', text: clean }]);
     setLoading(true);
@@ -95,19 +138,26 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
     try {
       const res = await apiFetch('/ai/chat', {
         method: 'POST',
+        signal: token.signal,
         body: JSON.stringify({
           message: clean,
           date: date || undefined,
+          planta: planta || undefined,
         }),
       });
+      if (!token.isLatest()) return;
       setMessages(prev => [...prev, { role: 'ai', text: res.data.answer, model: res.data.model }]);
-    } catch {
+    } catch (e) {
+      if (isAbortError(e) || !token.isLatest()) return;
+      const msg = e instanceof Error ? e.message : 'Instabilidade temporária.';
       setMessages(prev => [
         ...prev,
-        { role: 'system', text: '⚠️ Ocorreu uma instabilidade temporária ao consultar o Copiloto.' },
+        { role: 'system', text: `⚠️ Erro ao consultar o Copiloto: ${msg}` },
       ]);
     } finally {
-      setLoading(false);
+      if (token.isLatest()) {
+        setLoading(false);
+      }
     }
   };
 
@@ -142,7 +192,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
           ) {
             borderAccent = 'rgba(239, 68, 68, 0.22)';
             leftBorder = 'var(--color-status-danger)';
-          } else if (pText.includes('⏰') || pText.toLowerCase().includes('limite')) {
+          } else if (pText.includes('⏰') || pText.includes('ℹ️') || pText.toLowerCase().includes('limite')) {
             borderAccent = 'rgba(245, 158, 11, 0.22)';
             leftBorder = 'var(--color-status-warning)';
           } else if (pText.includes('💰') || pText.toLowerCase().includes('economia')) {
@@ -204,10 +254,10 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
     <>
       {isOpen && (
         <div
-          className="ai-chat-window fixed inset-x-2.5 bottom-2.5 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[420px] z-50 flex flex-col overflow-hidden"
+          className="ai-chat-window fixed inset-x-2.5 bottom-16 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[420px] z-[70] flex flex-col overflow-hidden"
           style={{
-            height: 'min(620px, calc(100dvh - 20px))',
-            maxHeight: 'calc(100vh - 20px)',
+            height: 'min(600px, calc(100dvh - 80px))',
+            maxHeight: 'calc(100vh - 80px)',
             background: 'var(--color-surface-1)',
             border: '1px solid rgba(0, 155, 152, 0.28)',
             boxShadow: '0 15px 50px rgba(0, 0, 0, 0.45), 0 0 20px rgba(0, 155, 152, 0.12)',
@@ -230,11 +280,11 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
                   className="text-[9px] px-2 py-0.5 rounded-full font-bold"
                   style={{ background: 'rgba(0,155,152,0.16)', color: 'var(--color-elis-teal-light)' }}
                 >
-                  360° LIVE
+                  FONTE CANÔNICA
                 </span>
               </h2>
               <p className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
-                Contexto unificado: Expedição • Produção • D-1 • Estoque • ROI
+                {date || 'Hoje'} • Planta: {planta || 'Consolidado'} • Mock excluído
               </p>
             </div>
             <div className="flex items-center gap-1">
@@ -272,7 +322,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
                   {msg.role === 'user'
                     ? 'Você'
                     : msg.role === 'system'
-                    ? '📊 Diagnóstico 360°'
+                    ? '📊 Diagnóstico Canônico'
                     : '🤖 Copiloto Elis'}
                 </span>
 
@@ -309,7 +359,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
             <div ref={messagesEndRef} />
           </div>
 
-          {/* 1-Click Executive Suggestions */}
+          {/* 1-Click Suggestions */}
           <div
             className="px-3.5 py-2 flex gap-1.5 overflow-x-auto shrink-0 border-t"
             style={{ borderColor: 'var(--border-subtle)', background: 'var(--color-surface-1)' }}
@@ -338,7 +388,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date }) => {
                 type="text"
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
-                placeholder="Pergunte sobre atrasos, D-1, estoque ou ROI..."
+                placeholder="Pergunte sobre eficiência, atrasos ou estoque..."
                 className="ai-chat-input w-full text-xs sm:text-sm rounded-full pl-4 pr-12 py-2.5 focus:outline-none transition-colors"
                 style={{
                   background: 'var(--color-surface-2)',

@@ -198,6 +198,7 @@ def _generate_day_payloads(current_date: date, today: date) -> tuple[list[dict],
                 "peso_expedido_kg": peso_exp,
                 "turno": turno,
                 "planta": "CNN",
+                "observacoes": "[MOCK_DEMO] Registro demonstrativo gerado por seed",
             }
         )
 
@@ -271,24 +272,24 @@ def _generate_day_payloads(current_date: date, today: date) -> tuple[list[dict],
     return expedicoes, producoes, nps_rows
 
 
-def ensure_recent_days_seeded(days_back: int = 7):
-    """Fast check (<150ms when populated): ensures today and recent 7 days exist in BRT."""
+def ensure_window_seeded(ref_date: date, days_back: int = 6):
+    """Opt-in helper (only when ENABLE_DEMO_SEED=true and allowed): fills missing demo dates."""
     sb = get_supabase()
     today = today_brt()
-    start_date = today - timedelta(days=days_back)
+    start_date = ref_date - timedelta(days=days_back)
 
     try:
         resp = (
             sb.table("expedicao_diaria")
             .select("data")
             .gte("data", start_date.isoformat())
-            .lte("data", today.isoformat())
-            .limit(400)
+            .lte("data", ref_date.isoformat())
+            .limit(2000)
             .execute()
         )
         existing_dates = {str(r["data"])[:10] for r in (resp.data or [])}
     except Exception as e:
-        logger.error("Seed recente: erro ao verificar datas recentes: %s", e)
+        logger.error("Seed window: erro ao verificar datas: %s", e)
         return
 
     missing_days = [
@@ -317,7 +318,13 @@ def ensure_recent_days_seeded(days_back: int = 7):
     if all_nps:
         _batch_insert("historico_nps", all_nps)
 
-    logger.info("Seed recente: ✅ %d dia(s) recente(s) preenchido(s) automaticamente.", len(missing_days))
+    logger.info("Seed window: %d dia(s) demonstrativo(s) preenchido(s) (opt-in).", len(missing_days))
+
+
+def ensure_recent_days_seeded(days_back: int = 7):
+    """Opt-in check: fills missing recent dates with clearly tagged [MOCK_DEMO] records."""
+    today = today_brt()
+    ensure_window_seeded(today, days_back=days_back)
 
 
 def seed_one_year():

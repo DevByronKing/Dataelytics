@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { useExpedicao, useProducao } from '../hooks/useData'
 import ClientModal from '../components/ClientModal'
 import DatePicker from '../components/DatePicker'
+import { OperationalErrorAlert, OperationalSkeleton } from '../components/OperationalLoader'
+import { useOperational } from '../contexts/OperationalContext'
+import { formatCanonicalEfficiency } from '../lib/requestGuard'
 import elisLogo from '../assets/elis-logo.png'
 
 function playIndustrialChime() {
@@ -31,9 +34,11 @@ function playIndustrialChime() {
 
 export default function TVMode() {
   const navigate = useNavigate()
-  const [selectedDate, setSelectedDate] = useState<string>('')
-  const { expedicoes, stats } = useExpedicao(selectedDate)
-  const { resumo } = useProducao(selectedDate)
+  const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
+  const { expedicoes, stats, loading: loadingExp, error: errorExp, refetch: refetchExp } = useExpedicao(selectedDate, selectedPlantFilter)
+  const { resumo, loading: loadingProd, error: errorProd, refetch: refetchProd } = useProducao(selectedDate, selectedPlantFilter)
+  const isTVLoading = loadingExp || loadingProd
+  const tvError = errorExp || errorProd
   const [activePanel, setActivePanel] = useState<'expedicao' | 'producao'>('expedicao')
   const [autoRotate, setAutoRotate] = useState(true)
   const [soundEnabled, setSoundEnabled] = useState(false)
@@ -61,7 +66,6 @@ export default function TVMode() {
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [])
 
-  // Live clock + autonomous 15s panel rotation
   useEffect(() => {
     const t = setInterval(() => {
       setTime(new Date())
@@ -78,7 +82,6 @@ export default function TVMode() {
     return () => clearInterval(t)
   }, [autoRotate, selectedClientForModal])
 
-  // Chime when new delays are detected while sound is active
   useEffect(() => {
     if (soundEnabled && stats.atrasados > prevAtrasadosRef.current) {
       playIndustrialChime()
@@ -100,15 +103,17 @@ export default function TVMode() {
     if (next) playIndustrialChime()
   }
 
-  const efExibida = resumo.eficiencia_real || resumo.eficiencia
-  const efColor = efExibida >= 94 ? 'var(--color-verde-sustentavel)' : 'var(--color-status-danger)'
+  const hasEf = resumo.eficiencia_disponivel && resumo.eficiencia_pct !== null
+  const efNum = hasEf ? (resumo.eficiencia_pct as number) : 0
+  const efLabel = formatCanonicalEfficiency(resumo.eficiencia_pct, resumo.eficiencia_disponivel)
+  const efColor = !hasEf ? 'var(--color-text-muted)' : efNum >= 94 ? 'var(--color-verde-sustentavel)' : 'var(--color-status-danger)'
 
   return (
     <div
       className="min-h-screen flex flex-col w-full overflow-x-hidden"
       style={{ background: 'var(--color-surface-0)', color: 'var(--color-text-primary)' }}
     >
-      {/* Premium Responsive Header */}
+      {/* Header */}
       <div
         className="px-3.5 sm:px-8 py-3.5 sm:py-5 flex flex-col xl:flex-row items-center justify-between gap-3.5 sm:gap-4 border-b shrink-0"
         style={{ borderColor: 'var(--border-subtle)', background: 'var(--color-surface-1)' }}
@@ -127,7 +132,7 @@ export default function TVMode() {
                 Dataelytics Elis
               </h1>
               <p className="text-[10px] sm:text-sm mt-0.5 tracking-wide uppercase font-semibold truncate" style={{ color: 'var(--color-elis-teal)' }}>
-                Planta Regional CNN • Chão de Fábrica Ao Vivo
+                {selectedPlant.name} ({selectedPlant.uf}) • Chão de Fábrica Ao Vivo
               </p>
             </div>
           </div>
@@ -293,8 +298,18 @@ export default function TVMode() {
           </button>
         </div>
 
-        {/* EXPEDIÇÃO Panel */}
-        {activePanel === 'expedicao' && (() => {
+        <OperationalErrorAlert
+          error={tvError}
+          contextLabel="o Modo TV"
+          onRetry={() => {
+            refetchExp()
+            refetchProd()
+          }}
+        />
+
+        {isTVLoading ? (
+          <OperationalSkeleton kpiCount={5} />
+        ) : activePanel === 'expedicao' && (() => {
           const sortedExp = [...expedicoes]
             .sort((a, b) => {
               const statusWeight: Record<string, number> = {
@@ -519,12 +534,12 @@ export default function TVMode() {
         })()}
 
         {/* PRODUÇÃO Panel */}
-        {activePanel === 'producao' && (
+        {!isTVLoading && activePanel === 'producao' && (
           <div className="flex-1 flex flex-col justify-center max-w-7xl mx-auto w-full" style={{ animation: 'var(--animate-zoom-in)' }}>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6 lg:gap-10 mb-6 sm:mb-12">
               <TVKpi label="VOLUME DE ENTRADA" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
               <TVKpi label="VOLUME DE SAÍDA" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
-              <TVKpi label="EFICIÊNCIA REAL" value={`${efExibida.toFixed(1)}%`} color={efColor} />
+              <TVKpi label="EFICIÊNCIA OFICIAL" value={efLabel} color={efColor} />
             </div>
 
             <div
@@ -539,7 +554,7 @@ export default function TVMode() {
                 className="text-sm sm:text-xl lg:text-2xl font-bold mb-10 sm:mb-14 text-center uppercase tracking-wider"
                 style={{ color: 'var(--color-text-secondary)' }}
               >
-                Rendimento Operacional Instantâneo (Planta CNN)
+                Rendimento Operacional ({selectedPlant.name})
               </h2>
 
               <div className="relative mb-5 sm:mb-10">
@@ -551,21 +566,23 @@ export default function TVMode() {
                     border: '2px solid var(--border-subtle)',
                   }}
                 >
-                  <div
-                    className="h-full flex items-center justify-end px-3.5 sm:px-8 transition-all duration-1000 ease-in-out"
-                    style={{
-                      width: `${Math.min(100, Math.max(12, efExibida))}%`,
-                      background: `linear-gradient(90deg, ${
-                        efExibida >= 94 ? 'var(--color-verde-sustentavel-dark)' : 'var(--color-status-danger)'
-                      }, ${efExibida >= 94 ? 'var(--color-verde-sustentavel)' : '#f87171'})`,
-                      boxShadow: `0 0 30px ${efExibida >= 94 ? 'rgba(16,185,129,0.5)' : 'rgba(239,68,68,0.5)'}`,
-                      borderRadius: '30px',
-                    }}
-                  >
-                    <span className="text-white text-lg sm:text-3xl lg:text-4xl font-extrabold drop-shadow-lg font-mono">
-                      {efExibida.toFixed(1)}%
-                    </span>
-                  </div>
+                  {hasEf && (
+                    <div
+                      className="h-full flex items-center justify-end px-3.5 sm:px-8 transition-all duration-1000 ease-in-out"
+                      style={{
+                        width: `${Math.min(100, Math.max(12, efNum))}%`,
+                        background: `linear-gradient(90deg, ${
+                          efNum >= 94 ? 'var(--color-verde-sustentavel-dark)' : 'var(--color-status-danger)'
+                        }, ${efNum >= 94 ? 'var(--color-verde-sustentavel)' : '#f87171'})`,
+                        boxShadow: `0 0 30px ${efNum >= 94 ? 'rgba(16,185,129,0.5)' : 'rgba(239,68,68,0.5)'}`,
+                        borderRadius: '30px',
+                      }}
+                    >
+                      <span className="text-white text-lg sm:text-3xl lg:text-4xl font-extrabold drop-shadow-lg font-mono">
+                        {efLabel}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="absolute top-0 bottom-0 flex flex-col justify-center" style={{ left: '94%', zIndex: 10 }}>
                     <div className="h-[140%] w-[3px] absolute -top-[20%] shadow-[0_0_15px_rgba(250,204,21,0.8)]" style={{ background: '#FBBF24' }} />
@@ -589,7 +606,7 @@ export default function TVMode() {
                   <span className="sm:order-3">100%</span>
                 </div>
                 <span className="text-[11px] sm:text-base font-normal text-center sm:order-2">
-                  Bruta Hoje: {resumo.eficiencia.toFixed(1)}% • Passivo D-1: {resumo.debito_d1_pcs.toLocaleString('pt-BR')} pçs
+                  Fonte canônica: Saída real ÷ Entrada real (sem registros mock)
                 </span>
               </div>
             </div>

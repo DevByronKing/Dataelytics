@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { apiFetch, triggerGlobalRefresh } from '../lib/supabase'
+import { buildOperationalQuery, createRequestGuard } from '../lib/requestGuard'
 
 /* ─── Types ─── */
 export interface Expedicao {
@@ -26,8 +27,13 @@ export interface ExpedicaoStats {
   proximos: number
   no_prazo: number
   pendentes: number
+  concluidos_no_prazo?: number
+  violacoes_sla?: number
   peso_previsto_total: number
   peso_expedido_total: number
+  andamento_pct?: number | null
+  sla_dia_pct?: number | null
+  otd_entregas_pct?: number | null
 }
 
 export interface ProducaoResumo {
@@ -35,14 +41,18 @@ export interface ProducaoResumo {
   saida_total: number
   pendente: number
   eficiencia: number
+  eficiencia_pct: number | null
+  eficiencia_disponivel: boolean
   debito_d1_kg: number
   debito_d1_pcs: number
   penalidade_d1_pct: number
+  eficiencia_ajustada_d1_estimada?: number | null
   eficiencia_real: number
   status: 'ok' | 'alerta' | 'sem_dados'
 }
 
 export interface ProducaoCliente {
+  id?: string
   cliente: string
   peso_previsto: number
   peso_expedido: number
@@ -57,13 +67,16 @@ export interface ProducaoCliente {
 export interface Tendencia7dItem {
   data: string
   name: string
+  shortDate?: string
   label: string
-  eficiencia: number
+  eficiencia: number | null
   entrada: number
   saida: number
+  has_data: boolean
 }
 
 export interface CustoOcultoResumo {
+  natureza?: string
   atrasos_30d: number
   rotas_avulsas_30d: number
   combustivel_extra: number
@@ -73,48 +86,140 @@ export interface CustoOcultoResumo {
   economia_mensal_planta: number
   economia_anual_planta: number
   economia_anual_regional_5_plantas: number
+  economia_anual_regional_15_plantas?: number
+}
+
+export interface QualidadeDados {
+  data_referencia: string
+  planta_filtro: string
+  include_mock: boolean
+  tem_dados_producao: boolean
+  tem_entrada_producao: boolean
+  tem_saida_producao: boolean
+  tem_expedicoes: boolean
+  dados_parciais: boolean
+  registros_mock_producao_ignorados: number
+  registros_mock_expedicao_ignorados: number
+  peso_entrada_mock_ignorado_kg: number
+  peso_saida_mock_ignorado_kg: number
+  rfid_fonte_configurada: boolean
+  frota_telemetria_configurada: boolean
+  oee_fonte_configurada?: boolean
+  debito_d1_tipo?: string
+  avisos: string[]
+}
+
+const EMPTY_EXP_STATS: ExpedicaoStats = {
+  total: 0,
+  concluidos: 0,
+  atrasados: 0,
+  proximos: 0,
+  no_prazo: 0,
+  pendentes: 0,
+  concluidos_no_prazo: 0,
+  violacoes_sla: 0,
+  peso_previsto_total: 0,
+  peso_expedido_total: 0,
+  andamento_pct: null,
+  sla_dia_pct: null,
+  otd_entregas_pct: null,
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError'
 }
 
 /* ─── Expedição Hook ─── */
-export function useExpedicao(date?: string) {
-  const [expedicoes, setExpedicoes] = useState<Expedicao[]>([])
-  const [stats, setStats] = useState<ExpedicaoStats>({
-    total: 0, concluidos: 0, atrasados: 0, proximos: 0, no_prazo: 0, pendentes: 0,
-    peso_previsto_total: 0, peso_expedido_total: 0,
-  })
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+export function useExpedicao(date?: string, planta?: string) {
+  const targetKey = `${date || '__hoje__'}::${planta || '__todas__'}`
+  const [expedicoesRaw, setExpedicoesRaw] = useState<Expedicao[]>([])
+  const [statsRaw, setStatsRaw] = useState<ExpedicaoStats>(EMPTY_EXP_STATS)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [errorRaw, setErrorRaw] = useState<string | null>(null)
+  const guardRef = useRef(createRequestGuard())
 
   const fetchData = useCallback(async () => {
+    const token = guardRef.current.next()
+    setRefreshing(true)
     try {
-      const endpoint = date ? `/expedicao/hoje?target_date=${date}` : '/expedicao/hoje'
-      const res = await apiFetch<{ data: { expedicoes: Expedicao[]; stats: ExpedicaoStats } }>(endpoint)
-      setExpedicoes(res.data.expedicoes)
-      setStats(res.data.stats)
-      setError(null)
+      const qs = buildOperationalQuery({ targetDate: date, planta })
+      const res = await apiFetch<{ data: { expedicoes: Expedicao[]; stats: ExpedicaoStats } }>(
+        `/expedicao/hoje${qs}`,
+        { signal: token.signal }
+      )
+      if (!token.isLatest()) return
+      setExpedicoesRaw(res.data.expedicoes || [])
+      setStatsRaw(res.data.stats || EMPTY_EXP_STATS)
+      setErrorRaw(null)
+      setLoadedKey(targetKey)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      if (isAbortError(e) || !token.isLatest()) return
+      setExpedicoesRaw([])
+      setStatsRaw(EMPTY_EXP_STATS)
+      setErrorRaw(e instanceof Error ? e.message : String(e))
+      setLoadedKey(targetKey)
     } finally {
-      setLoading(false)
+      if (token.isLatest()) {
+        setRefreshing(false)
+      }
     }
-  }, [date])
+  }, [date, planta, targetKey])
 
   useEffect(() => {
+    const guard = guardRef.current
     fetchData()
     const interval = setInterval(fetchData, 30000)
     window.addEventListener('data-refresh', fetchData)
     return () => {
+      guard.abort()
       clearInterval(interval)
       window.removeEventListener('data-refresh', fetchData)
     }
   }, [fetchData])
 
+  // Synchronous date/plant-transition guard: never show stale data from another filter
+  const loading = loadedKey !== targetKey
+  const expedicoes = loading ? [] : expedicoesRaw
+  const stats = loading ? EMPTY_EXP_STATS : statsRaw
+  const error = loading ? null : errorRaw
+
   const concluir = async (id: string, peso?: number) => {
-    await apiFetch(`/expedicao/${id}/concluir`, {
-      method: 'PUT',
-      body: JSON.stringify({ peso_expedido_kg: peso }),
+    const res = await apiFetch<{ success: boolean; already_concluded?: boolean; data: Expedicao }>(
+      `/expedicao/${id}/concluir`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ peso_expedido_kg: peso }),
+      }
+    )
+    triggerGlobalRefresh()
+    return res
+  }
+
+  const checkinMotorista = async (id: string, motorista?: string, veiculo?: string) => {
+    const res = await apiFetch(`/expedicao/${id}/checkin-motorista`, {
+      method: 'POST',
+      body: JSON.stringify({ motorista: motorista || undefined, veiculo: veiculo || undefined }),
     })
     triggerGlobalRefresh()
+    window.dispatchEvent(new CustomEvent('alerts-updated'))
+    return res
+  }
+
+  const baixaMotorista = async (
+    id: string,
+    payload?: { motorista?: string; veiculo?: string; recebedor?: string; peso_expedido_kg?: number }
+  ) => {
+    const res = await apiFetch<{ success: boolean; already_concluded?: boolean; data: Expedicao }>(
+      `/expedicao/${id}/baixa-motorista`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload || {}),
+      }
+    )
+    triggerGlobalRefresh()
+    window.dispatchEvent(new CustomEvent('alerts-updated'))
+    return res
   }
 
   const criarExpedicao = async (payload: {
@@ -125,18 +230,32 @@ export function useExpedicao(date?: string) {
     observacoes?: string
     planta?: string
   }) => {
-    const res = await apiFetch('/expedicao/', {
+    const qs = date ? `?target_date=${encodeURIComponent(date)}` : ''
+    const res = await apiFetch(`/expedicao/${qs}`, {
       method: 'POST',
       body: JSON.stringify(payload),
     })
     triggerGlobalRefresh()
+    window.dispatchEvent(new CustomEvent('alerts-updated'))
     return res
   }
 
-  return { expedicoes, stats, loading, error, refetch: fetchData, concluir, criarExpedicao }
+  return {
+    expedicoes,
+    stats,
+    loading,
+    refreshing: !loading && refreshing,
+    error,
+    refetch: fetchData,
+    concluir,
+    checkinMotorista,
+    baixaMotorista,
+    criarExpedicao,
+  }
 }
 
 const DEFAULT_CUSTO_OCULTO: CustoOcultoResumo = {
+  natureza: 'estimativa_parametrica',
   atrasos_30d: 0,
   rotas_avulsas_30d: 0,
   combustivel_extra: 0,
@@ -146,59 +265,106 @@ const DEFAULT_CUSTO_OCULTO: CustoOcultoResumo = {
   economia_mensal_planta: 0,
   economia_anual_planta: 0,
   economia_anual_regional_5_plantas: 0,
+  economia_anual_regional_15_plantas: 0,
 }
 
-/* ─── Produção Hook ─── */
-export function useProducao(date?: string) {
-  const [resumo, setResumo] = useState<ProducaoResumo>({
-    entrada_total: 0,
-    saida_total: 0,
-    pendente: 0,
-    eficiencia: 0,
-    debito_d1_kg: 0,
-    debito_d1_pcs: 0,
-    penalidade_d1_pct: 0,
-    eficiencia_real: 0,
-    status: 'sem_dados',
-  })
-  const [porCliente, setPorCliente] = useState<ProducaoCliente[]>([])
-  const [tendencia7d, setTendencia7d] = useState<Tendencia7dItem[]>([])
-  const [custoOculto, setCustoOculto] = useState<CustoOcultoResumo>(DEFAULT_CUSTO_OCULTO)
-  const [loading, setLoading] = useState(true)
+const EMPTY_PROD_RESUMO: ProducaoResumo = {
+  entrada_total: 0,
+  saida_total: 0,
+  pendente: 0,
+  eficiencia: 0,
+  eficiencia_pct: null,
+  eficiencia_disponivel: false,
+  debito_d1_kg: 0,
+  debito_d1_pcs: 0,
+  penalidade_d1_pct: 0,
+  eficiencia_ajustada_d1_estimada: null,
+  eficiencia_real: 0,
+  status: 'sem_dados',
+}
+
+/* ─── Produção / Indicadores Canônicos Hook ─── */
+export function useProducao(date?: string, planta?: string) {
+  const targetKey = `${date || '__hoje__'}::${planta || '__todas__'}`
+  const [resumoRaw, setResumoRaw] = useState<ProducaoResumo>(EMPTY_PROD_RESUMO)
+  const [porClienteRaw, setPorClienteRaw] = useState<ProducaoCliente[]>([])
+  const [tendencia7dRaw, setTendencia7dRaw] = useState<Tendencia7dItem[]>([])
+  const [custoOcultoRaw, setCustoOcultoRaw] = useState<CustoOcultoResumo>(DEFAULT_CUSTO_OCULTO)
+  const [qualidadeRaw, setQualidadeRaw] = useState<QualidadeDados | null>(null)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [errorRaw, setErrorRaw] = useState<string | null>(null)
+  const guardRef = useRef(createRequestGuard())
 
   const fetchData = useCallback(async () => {
+    const token = guardRef.current.next()
+    setRefreshing(true)
     try {
-      const endpoint = date ? `/producao/hoje?target_date=${date}` : '/producao/hoje'
+      const qs = buildOperationalQuery({ targetDate: date, planta })
       const res = await apiFetch<{
         data: {
           resumo: ProducaoResumo
           por_cliente: ProducaoCliente[]
           tendencia_7d?: Tendencia7dItem[]
           custo_oculto?: CustoOcultoResumo
+          qualidade_dados?: QualidadeDados
         }
-      }>(endpoint)
-      setResumo(res.data.resumo)
-      setPorCliente(res.data.por_cliente)
-      if (res.data.tendencia_7d) setTendencia7d(res.data.tendencia_7d)
-      if (res.data.custo_oculto) setCustoOculto(res.data.custo_oculto)
+      }>(`/indicadores/resumo${qs}`, { signal: token.signal })
+      if (!token.isLatest()) return
+      setResumoRaw(res.data.resumo || EMPTY_PROD_RESUMO)
+      setPorClienteRaw(res.data.por_cliente || [])
+      setTendencia7dRaw(res.data.tendencia_7d || [])
+      setCustoOcultoRaw(res.data.custo_oculto || DEFAULT_CUSTO_OCULTO)
+      setQualidadeRaw(res.data.qualidade_dados || null)
+      setErrorRaw(null)
+      setLoadedKey(targetKey)
     } catch (e) {
-      console.error('Producao fetch error:', e)
+      if (isAbortError(e) || !token.isLatest()) return
+      setResumoRaw(EMPTY_PROD_RESUMO)
+      setPorClienteRaw([])
+      setTendencia7dRaw([])
+      setCustoOcultoRaw(DEFAULT_CUSTO_OCULTO)
+      setQualidadeRaw(null)
+      setErrorRaw(e instanceof Error ? e.message : String(e))
+      setLoadedKey(targetKey)
     } finally {
-      setLoading(false)
+      if (token.isLatest()) {
+        setRefreshing(false)
+      }
     }
-  }, [date])
+  }, [date, planta, targetKey])
 
   useEffect(() => {
+    const guard = guardRef.current
     fetchData()
     const interval = setInterval(fetchData, 30000)
     window.addEventListener('data-refresh', fetchData)
     return () => {
+      guard.abort()
       clearInterval(interval)
       window.removeEventListener('data-refresh', fetchData)
     }
   }, [fetchData])
 
-  return { resumo, porCliente, tendencia7d, custoOculto, loading, refetch: fetchData }
+  const loading = loadedKey !== targetKey
+  const resumo = loading ? EMPTY_PROD_RESUMO : resumoRaw
+  const porCliente = loading ? [] : porClienteRaw
+  const tendencia7d = loading ? [] : tendencia7dRaw
+  const custoOculto = loading ? DEFAULT_CUSTO_OCULTO : custoOcultoRaw
+  const qualidadeDados = loading ? null : qualidadeRaw
+  const error = loading ? null : errorRaw
+
+  return {
+    resumo,
+    porCliente,
+    tendencia7d,
+    custoOculto,
+    qualidadeDados,
+    loading,
+    refreshing: !loading && refreshing,
+    error,
+    refetch: fetchData,
+  }
 }
 
 export interface Alerta {

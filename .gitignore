@@ -32,10 +32,23 @@ ENV/
 env/
 .pytest_cache/
 
-# Local Environment Variables
+# Local Environment Variables & Offline SQLite DB
 .env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 backend-python/.env
+backend-python/.env.*
+!backend-python/.env.example
 backend/.env
+backend/.env.*
+!backend/.env.example
+*.db
+*.db-*
+local_datalytics.db*
+backend-python/local_datalytics.db*
 
 # Editor & OS
 .vscode/*

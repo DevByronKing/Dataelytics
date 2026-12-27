@@ -3,12 +3,15 @@ import { apiFetch, triggerGlobalRefresh } from '../lib/supabase'
 import { exportToExcel } from '../lib/exportUtils'
 import { useToast } from '../contexts/ToastContext'
 
+import { useOperational } from '../contexts/OperationalContext'
+
 interface IngestionModalProps {
   onClose: () => void
   defaultTab?: 'excel' | 'coala'
 }
 
 export default function IngestionModal({ onClose, defaultTab = 'excel' }: IngestionModalProps) {
+  const { selectedDate, selectedPlantFilter } = useOperational()
   const [tab, setTab] = useState<'excel' | 'coala'>(defaultTab)
   const [targetType, setTargetType] = useState<'expedicao' | 'producao'>('expedicao')
   const [uploading, setUploading] = useState(false)
@@ -56,8 +59,12 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const endpoint = targetType === 'expedicao' ? '/ingestao/excel' : '/ingestao/excel-producao'
-      const res = await apiFetch<{ message: string; data: { total_importados: number } }>(endpoint, {
+      const params = new URLSearchParams()
+      if (selectedDate) params.set('target_date', selectedDate)
+      if (selectedPlantFilter) params.set('planta', selectedPlantFilter)
+      const qs = params.toString() ? `?${params.toString()}` : ''
+      const baseEndpoint = targetType === 'expedicao' ? '/ingestao/excel' : '/ingestao/excel-producao'
+      const res = await apiFetch<{ message: string; data: { total_importados: number } }>(`${baseEndpoint}${qs}`, {
         method: 'POST',
         body: formData,
       })
@@ -79,10 +86,10 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
         method: 'POST',
       })
       triggerGlobalRefresh()
-      toast.success('Sincronização COALA concluída!', res.message)
+      toast.info('Lote demonstrativo gravado (origem=mock)', res.message)
       onClose()
     } catch (e) {
-      toast.error('Falha ao sincronizar lote COALA', e instanceof Error ? e.message : 'Tente novamente.')
+      toast.error('Falha ao gravar simulação COALA', e instanceof Error ? e.message : 'Tente novamente.')
     } finally {
       setSyncingCoala(false)
     }
@@ -240,17 +247,19 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>
-                    Pipeline Desacoplado Regional CNN
+                    Simulação Demonstrativa de Lote COALA
                   </span>
                   <span
                     className="text-[10px] font-mono px-2 py-0.5 rounded-full font-bold"
-                    style={{ background: 'rgba(16,185,129,0.15)', color: 'var(--color-status-ok)' }}
+                    style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--color-status-warning)' }}
                   >
-                    ONLINE • REST/BATCH
+                    ORIGEM: MOCK
                   </span>
                 </div>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
-                  Simula o recebimento imediato de um novo lote de pesagem e janelas de saída exportado pelo barramento do COALA para a planta <strong>CNN</strong>, recalculando os KPIs de produção e expedição ao vivo.
+                  Este botão grava registros demonstrativos com <code className="font-mono">origem=&apos;mock&apos;</code>{' '}
+                  e marca <code className="font-mono">[MOCK_DEMO]</code>. Eles ficam <strong>isolados dos KPIs reais</strong>{' '}
+                  e não afetam a Eficiência da Planta nem o Farol real.
                 </p>
               </div>
 
@@ -271,7 +280,7 @@ export default function IngestionModal({ onClose, defaultTab = 'excel' }: Ingest
                   className="px-5 py-2.5 rounded-lg text-xs font-bold text-white transition-transform hover:scale-105 disabled:opacity-50"
                   style={{ background: 'var(--color-elis-teal)' }}
                 >
-                  {syncingCoala ? 'Sincronizando lote...' : '🔄 Puxar Novo Lote COALA Agora'}
+                  {syncingCoala ? 'Gravando simulação...' : '🧪 Gravar Lote Demonstrativo (mock)'}
                 </button>
               </div>
             </div>

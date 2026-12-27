@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import secrets
+import threading
 import urllib.parse
 from datetime import date, timedelta
 from uuid import UUID
@@ -12,10 +13,19 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.core.metrics_engine import (
+    enrich_expedicoes_with_d1,
+    evaluate_expedicoes,
+    is_mock_expedicao_row,
+    normalize_planta,
+    normalize_target_date,
+)
 from app.core.models import (
     ExpedicaoCreate,
     ExpedicaoConcluir,
     ExpedicaoUpdate,
+    MotoristaBaixa,
+    MotoristaCheckin,
     NotificacaoDisparo,
 )
 from app.core.status_engine import calcular_status
@@ -25,6 +35,20 @@ from app.routers.auth import require_operacional
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+_baixa_locks: dict[str, threading.Lock] = {}
+_baixa_locks_guard = threading.Lock()
+
+
+def _get_baixa_lock(exp_id: str) -> threading.Lock:
+    with _baixa_locks_guard:
+        if len(_baixa_locks) > 4096:
+            _baixa_locks.clear()
+        lock = _baixa_locks.get(exp_id)
+        if lock is None:
+            lock = threading.Lock()
+            _baixa_locks[exp_id] = lock
+        return lock
 
 
 # ─── Omnichannel Webhook & Bridge Helper ───
@@ -102,102 +126,71 @@ def _build_whatsapp_deeplink(mensagem: str, destinatario: str | None = None) -> 
 
 
 @router.get("/hoje")
-async def get_expedicoes_hoje(target_date: str = None):
-    """Lista todas as expedições de um dia específico (padrão: hoje em BRT) com status e regra D-1."""
+async def get_expedicoes_hoje(target_date: str | None = None, planta: str | None = None):
+    """Lista todas as expedições reais de um dia/planta (sem auto-seed e sem mock)."""
     sb = get_supabase()
-    today = target_date if target_date else today_iso()
-
-    try:
-        dt_ref = date.fromisoformat(today[:10])
-    except ValueError:
-        dt_ref = today_brt()
-        today = dt_ref.isoformat()
-
+    dt_ref, today = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
     dt_d1 = (dt_ref - timedelta(days=1)).isoformat()
 
-    resp = (
+    q = (
         sb.table("expedicao_diaria")
         .select("*")
         .in_("data", [dt_d1, today])
         .order("horario_planejado")
-        .execute()
+        .limit(5000)
     )
-    all_rows = resp.data or []
-    expedicoes = [r for r in all_rows if str(r.get("data"))[:10] == today]
-    expedicoes_d1 = [r for r in all_rows if str(r.get("data"))[:10] == dt_d1]
+    if planta_norm:
+        q = q.eq("planta", planta_norm)
+    all_rows = q.execute().data or []
 
-    # Mapa real D-1 por cliente (baseado na operação do dia anterior)
-    d1_map: dict[str, dict] = {}
-    for row_d1 in expedicoes_d1:
-        c = row_d1["cliente"]
-        p_prev = float(row_d1.get("peso_previsto_kg") or 0)
-        nao_entregue = row_d1.get("status") != "concluido"
-        d1_map[c] = {
-            "peso_previsto_d1": p_prev,
-            "teve_pendencia_d1": nao_entregue,
-        }
+    raw_hoje = [r for r in all_rows if str(r.get("data") or "")[:10] == today]
+    raw_d1 = [r for r in all_rows if str(r.get("data") or "")[:10] == dt_d1]
 
-    updates_batch: list[dict] = []
+    expedicoes, stats, transitions, ignored_mock_rows = evaluate_expedicoes(
+        raw_hoje, today, include_mock=False
+    )
+    real_d1 = [r for r in raw_d1 if not is_mock_expedicao_row(r)]
+    expedicoes = enrich_expedicoes_with_d1(expedicoes, real_d1)
+
     alert_logs_batch: list[dict] = []
     webhook_tasks: list = []
 
-    for exp in expedicoes:
-        if exp["status"] != "concluido":
-            novo_status = calcular_status(
-                exp["horario_planejado"],
-                exp.get("horario_real"),
-                exp["status"],
-                today,
-            )
-            if novo_status != exp["status"]:
-                old_status = exp["status"]
-                exp["status"] = novo_status
-                updates_batch.append({"id": exp["id"], "status": novo_status})
-
-                if today == today_iso():
-                    if novo_status == "atrasado" and old_status != "atrasado":
-                        msg_atraso = (
-                            f"🚨 {exp['cliente']} (previsto {str(exp['horario_planejado'])[:5]}) "
-                            f"entrou em ATRASO na expedição!"
-                        )
-                        alert_logs_batch.append(
-                            {
-                                "expedicao_id": exp["id"],
-                                "tipo": "atrasado",
-                                "mensagem": msg_atraso,
-                                "planta": exp.get("planta", "CNN"),
-                            }
-                        )
-                        webhook_tasks.append(disparar_canais_externos(msg_atraso))
-                    elif novo_status == "proximo" and old_status not in ("proximo", "atrasado"):
-                        alert_logs_batch.append(
-                            {
-                                "expedicao_id": exp["id"],
-                                "tipo": "proximo_limite",
-                                "mensagem": f"⏰ {exp['cliente']} próximo da janela limite ({str(exp['horario_planejado'])[:5]})",
-                                "planta": exp.get("planta", "CNN"),
-                            }
-                        )
-
-        # Enriquecimento com indicador D-1 real por cliente
-        peso_hoje = float(exp.get("peso_previsto_kg") or 0)
-        info_d1 = d1_map.get(exp["cliente"])
-        if info_d1 and info_d1["teve_pendencia_d1"] and peso_hoje > 0:
-            coletado_ref = round(max(peso_hoje * 1.12, info_d1["peso_previsto_d1"] * 1.08), 1)
-        else:
-            coletado_ref = peso_hoje
-        indice_d1 = round((peso_hoje / coletado_ref) * 100.0, 1) if coletado_ref > 0 else 100.0
-        exp["coletado_d1_kg"] = coletado_ref
-        exp["indice_d1_pct"] = indice_d1
-        exp["quebra_regra_d1"] = indice_d1 < 94.0 and exp["status"] != "concluido"
-
-    for upd in updates_batch:
+    for tr in transitions:
+        exp = tr["exp"]
+        old_status = tr["old_status"]
+        novo_status = tr["new_status"]
         try:
             sb.table("expedicao_diaria").update(
-                {"status": upd["status"], "updated_at": now_iso()}
-            ).eq("id", upd["id"]).execute()
+                {"status": novo_status, "updated_at": now_iso()}
+            ).eq("id", exp["id"]).execute()
         except Exception as e:
-            logger.error("Failed to update status for %s: %s", upd["id"], e)
+            logger.error("Failed to update status for %s: %s", exp.get("id"), e)
+
+        if today == today_iso():
+            if novo_status == "atrasado" and old_status != "atrasado":
+                msg_atraso = (
+                    f"🚨 {exp['cliente']} (previsto {str(exp['horario_planejado'])[:5]}) "
+                    f"entrou em ATRASO na expedição!"
+                )
+                alert_logs_batch.append(
+                    {
+                        "expedicao_id": exp["id"],
+                        "tipo": "atrasado",
+                        "mensagem": msg_atraso,
+                        "planta": exp.get("planta", "CNN"),
+                    }
+                )
+                webhook_tasks.append(disparar_canais_externos(msg_atraso))
+            elif novo_status == "proximo" and old_status not in ("proximo", "atrasado"):
+                alert_logs_batch.append(
+                    {
+                        "expedicao_id": exp["id"],
+                        "tipo": "proximo_limite",
+                        "mensagem": f"⏰ {exp['cliente']} próximo da janela limite ({str(exp['horario_planejado'])[:5]})",
+                        "planta": exp.get("planta", "CNN"),
+                    }
+                )
 
     if alert_logs_batch:
         try:
@@ -208,24 +201,24 @@ async def get_expedicoes_hoje(target_date: str = None):
     if webhook_tasks:
         await asyncio.gather(*webhook_tasks, return_exceptions=True)
 
-    stats = {
-        "total": len(expedicoes),
-        "concluidos": sum(1 for e in expedicoes if e["status"] == "concluido"),
-        "atrasados": sum(1 for e in expedicoes if e["status"] == "atrasado"),
-        "proximos": sum(1 for e in expedicoes if e["status"] == "proximo"),
-        "no_prazo": sum(1 for e in expedicoes if e["status"] in ("no_prazo", "pendente")),
-        "pendentes": sum(1 for e in expedicoes if e["status"] != "concluido"),
-        "peso_previsto_total": sum(e.get("peso_previsto_kg", 0) or 0 for e in expedicoes),
-        "peso_expedido_total": sum(e.get("peso_expedido_kg", 0) or 0 for e in expedicoes),
+    return {
+        "success": True,
+        "data": {
+            "expedicoes": expedicoes,
+            "stats": stats,
+            "filtros": {"data": today, "planta": planta_norm or "TODAS"},
+            "qualidade_dados": {
+                "registros_mock_expedicao_ignorados": len(ignored_mock_rows),
+            },
+        },
     }
-
-    return {"success": True, "data": {"expedicoes": expedicoes, "stats": stats}}
 
 
 @router.get("/historico")
-async def get_historico(mes: int = None, ano: int = None):
-    """Histórico mensal de expedições."""
+async def get_historico(mes: int = None, ano: int = None, target_date: str | None = None, planta: str | None = None):
+    """Histórico mensal de expedições reais (exclui registros demonstrativos mock)."""
     sb = get_supabase()
+    planta_norm = normalize_planta(planta)
     query = sb.table("expedicao_diaria").select("*")
 
     if mes and ano:
@@ -235,26 +228,36 @@ async def get_historico(mes: int = None, ano: int = None):
         end = f"{end_year}-{end_month:02d}-01"
         query = query.gte("data", start).lt("data", end)
     else:
-        thirty_ago = (today_brt() - timedelta(days=30)).isoformat()
-        query = query.gte("data", thirty_ago)
+        dt_ref, today_str = normalize_target_date(target_date)
+        thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
+        query = query.gte("data", thirty_ago).lte("data", today_str)
 
-    resp = query.order("data", desc=True).order("horario_planejado").execute()
-    return {"success": True, "data": resp.data or []}
+    if planta_norm:
+        query = query.eq("planta", planta_norm)
+
+    resp = query.order("data", desc=True).order("horario_planejado").limit(5000).execute()
+    rows = [r for r in (resp.data or []) if not is_mock_expedicao_row(r)]
+    return {"success": True, "data": rows}
 
 
 @router.get("/ranking")
-async def get_ranking():
-    """Ranking de clientes por taxa de atraso (últimos 30 dias em BRT)."""
+async def get_ranking(target_date: str | None = None, planta: str | None = None):
+    """Ranking de clientes por taxa de atraso (últimos 30 dias até target_date, exclui mock)."""
     sb = get_supabase()
-    thirty_ago = (today_brt() - timedelta(days=30)).isoformat()
+    dt_ref, today_str = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
 
-    resp = (
+    q = (
         sb.table("expedicao_diaria")
-        .select("cliente, status, peso_previsto_kg, peso_expedido_kg")
+        .select("cliente, status, peso_previsto_kg, peso_expedido_kg, observacoes, data, planta")
         .gte("data", thirty_ago)
-        .execute()
+        .lte("data", today_str)
+        .limit(5000)
     )
-    data = resp.data or []
+    if planta_norm:
+        q = q.eq("planta", planta_norm)
+    data = [r for r in (q.execute().data or []) if not is_mock_expedicao_row(r)]
 
     clients: dict = {}
     for row in data:
@@ -543,13 +546,20 @@ async def broadcast_atrasos(user: dict = Depends(require_operacional)):
 @router.post("/")
 async def criar_expedicao(
     body: ExpedicaoCreate,
+    target_date: str | None = None,
     user: dict = Depends(require_operacional),
 ):
-    """Cadastrar nova expedição ou Rota Avulsa Inteligente."""
+    """Cadastrar nova expedição ou Rota Avulsa Inteligente na data selecionada."""
     sb = get_supabase()
-    today = today_iso()
-    status = calcular_status(body.horario_planejado, None, "pendente", today)
-    payload = {**body.model_dump(), "data": today, "status": status}
+    dt_target = today_iso()
+    if target_date:
+        try:
+            dt_target = date.fromisoformat(target_date[:10]).isoformat()
+        except ValueError:
+            dt_target = today_iso()
+
+    status = calcular_status(body.horario_planejado, None, "pendente", dt_target)
+    payload = {**body.model_dump(), "data": dt_target, "status": status}
     resp = sb.table("expedicao_diaria").insert(payload).execute()
 
     if not resp.data:
@@ -572,72 +582,169 @@ async def criar_expedicao(
     return {"success": True, "data": created}
 
 
+def _executar_baixa_expedicao(
+    exp_id: str,
+    peso_expedido_kg: float | None = None,
+    horario_real: str | None = None,
+    origem_label: str = "Doca Expedição",
+    extra_obs: str | None = None,
+) -> tuple[dict, bool]:
+    """Núcleo unificado e idempotente de conclusão de rota (Expedição, RFID e App Motorista QR).
+
+    Returns:
+        (expedicao_dict, already_concluded)
+    """
+    lock = _get_baixa_lock(exp_id)
+    with lock:
+        sb = get_supabase()
+        existing_resp = sb.table("expedicao_diaria").select("*").eq("id", exp_id).limit(1).execute()
+        if not existing_resp.data:
+            raise HTTPException(404, "Expedição não encontrada")
+
+        atual = existing_resp.data[0]
+        if atual.get("status") == "concluido":
+            return atual, True
+
+        now_str = now_hm()
+        peso_prev = float(atual.get("peso_previsto_kg") or 0)
+        peso_final = float(peso_expedido_kg) if (peso_expedido_kg is not None) else peso_prev
+        h_real_final = horario_real if horario_real else now_str
+        planta_exp = atual.get("planta") or "CNN"
+
+        updates: dict = {
+            "status": "concluido",
+            "horario_real": h_real_final,
+            "peso_expedido_kg": peso_final,
+            "updated_at": now_iso(),
+        }
+        if extra_obs:
+            obs_atual = str(atual.get("observacoes") or "").strip()
+            updates["observacoes"] = f"{obs_atual} | {extra_obs}".strip(" |")[:500]
+
+        # Atualização condicional atômica: evita duplicação sob chamadas concorrentes
+        resp = (
+            sb.table("expedicao_diaria")
+            .update(updates)
+            .eq("id", exp_id)
+            .neq("status", "concluido")
+            .execute()
+        )
+        if not resp.data:
+            refetch = sb.table("expedicao_diaria").select("*").eq("id", exp_id).limit(1).execute()
+            if not refetch.data:
+                raise HTTPException(404, "Expedição não encontrada")
+            return refetch.data[0], True
+
+        exp = resp.data[0]
+
+        # Fechamento de ciclo: registra exatamente 1 saída vinculada em producao_diaria
+        if peso_final > 0:
+            try:
+                sb.table("producao_diaria").insert(
+                    {
+                        "cliente": exp["cliente"],
+                        "tipo": "saida",
+                        "peso_kg": peso_final,
+                        "turno": exp.get("turno") or "manha",
+                        "data": str(exp.get("data") or today_iso())[:10],
+                        "origem": "api",
+                        "planta": planta_exp,
+                    }
+                ).execute()
+            except Exception as e:
+                logger.error("Falha ao sincronizar saída na produção: %s", e)
+
+        try:
+            sb.table("alertas_log").insert(
+                {
+                    "expedicao_id": exp_id,
+                    "tipo": "concluido",
+                    "mensagem": f"✅ [{origem_label}] {exp['cliente']} concluído às {h_real_final} ({int(peso_final)} kg)",
+                    "planta": planta_exp,
+                }
+            ).execute()
+        except Exception as e:
+            logger.error("Failed to log completion alert: %s", e)
+
+        return exp, False
+
+
 @router.put("/{id}/concluir")
 async def concluir_expedicao(
     id: UUID,
     body: ExpedicaoConcluir = None,
     user: dict = Depends(require_operacional),
 ):
-    """Marca expedição como concluída e fecha o ciclo registrando saída em producao_diaria."""
+    """Marca expedição como concluída (idempotente) e registra saída única em producao_diaria."""
+    exp, already_concluded = _executar_baixa_expedicao(
+        exp_id=str(id),
+        peso_expedido_kg=(body.peso_expedido_kg if body else None),
+        horario_real=(body.horario_real if body else None),
+        origem_label="Expedição",
+    )
+    return {"success": True, "already_concluded": already_concluded, "data": exp}
+
+
+@router.post("/{id}/checkin-motorista")
+async def checkin_motorista(id: UUID, body: MotoristaCheckin = None):
+    """Registra check-in em tempo real do motorista na doca do cliente (via App Motorista / QR Code)."""
     sb = get_supabase()
     existing_resp = sb.table("expedicao_diaria").select("*").eq("id", str(id)).limit(1).execute()
     if not existing_resp.data:
         raise HTTPException(404, "Expedição não encontrada")
 
     atual = existing_resp.data[0]
-    ja_concluida = atual.get("status") == "concluido"
-    now_str = now_hm()
+    hm = now_hm()
+    motorista = (body.motorista if body and body.motorista and body.motorista.strip() else "Motorista Mobile").strip()
+    veiculo = (body.veiculo if body and body.veiculo and body.veiculo.strip() else "Veículo não informado").strip()
 
-    peso_prev = float(atual.get("peso_previsto_kg") or 0)
-    peso_final = (
-        float(body.peso_expedido_kg)
-        if (body and body.peso_expedido_kg is not None)
-        else peso_prev
-    )
-
-    updates = {
-        "status": "concluido",
-        "horario_real": (body.horario_real if (body and body.horario_real) else now_str),
-        "peso_expedido_kg": peso_final,
-        "updated_at": now_iso(),
-    }
-
-    resp = sb.table("expedicao_diaria").update(updates).eq("id", str(id)).execute()
-    if not resp.data:
-        raise HTTPException(404, "Expedição não encontrada")
-
-    exp = resp.data[0]
-
-    # Fechamento de ciclo: registra saída correspondente em producao_diaria
-    if not ja_concluida and peso_final > 0:
-        try:
-            sb.table("producao_diaria").insert(
-                {
-                    "cliente": exp["cliente"],
-                    "tipo": "saida",
-                    "peso_kg": peso_final,
-                    "turno": exp.get("turno") or "manha",
-                    "data": str(exp.get("data") or today_iso())[:10],
-                    "origem": "api",
-                    "planta": exp.get("planta") or "CNN",
-                }
-            ).execute()
-        except Exception as e:
-            logger.error("Falha ao sincronizar saída na produção: %s", e)
+    obs_atual = str(atual.get("observacoes") or "").strip()
+    tag_checkin = f"[CHECKIN_DOCA {hm} • {veiculo}]"
+    if "[CHECKIN_DOCA" not in obs_atual:
+        nova_obs = f"{obs_atual} | {tag_checkin}".strip(" |")[:500]
+        sb.table("expedicao_diaria").update(
+            {"observacoes": nova_obs, "updated_at": now_iso()}
+        ).eq("id", str(id)).execute()
 
     try:
         sb.table("alertas_log").insert(
             {
                 "expedicao_id": str(id),
-                "tipo": "concluido",
-                "mensagem": f"✅ {exp['cliente']} expedido às {updates['horario_real']} ({int(peso_final)} kg)",
-                "planta": exp.get("planta", "CNN"),
+                "tipo": "proximo_limite",
+                "mensagem": f"📍 [App Motorista] {motorista} ({veiculo}) chegou na doca de {atual['cliente']} às {hm}",
+                "planta": atual.get("planta", "CNN"),
             }
         ).execute()
     except Exception as e:
-        logger.error("Failed to log completion alert: %s", e)
+        logger.warning("Falha ao logar checkin do motorista: %s", e)
 
-    return {"success": True, "data": exp}
+    return {
+        "success": True,
+        "data": {
+            "id": str(id),
+            "cliente": atual["cliente"],
+            "horario_checkin": hm,
+            "motorista": motorista,
+            "veiculo": veiculo,
+        },
+    }
+
+
+@router.post("/{id}/baixa-motorista")
+async def baixa_motorista(id: UUID, body: MotoristaBaixa = None):
+    """Conclui a entrega real no banco via App Motorista (idempotente), atualizando toda a planta."""
+    motorista = (body.motorista if body and body.motorista and body.motorista.strip() else "Motorista Mobile").strip()
+    veiculo = (body.veiculo if body and body.veiculo and body.veiculo.strip() else "Veículo não informado").strip()
+    recebedor = (body.recebedor if body and body.recebedor and body.recebedor.strip() else "Não informado").strip()
+
+    exp, already_concluded = _executar_baixa_expedicao(
+        exp_id=str(id),
+        peso_expedido_kg=(body.peso_expedido_kg if body else None),
+        horario_real=None,
+        origem_label=f"App Motorista • {veiculo}",
+        extra_obs=f"[BAIXA_MOBILE {veiculo} • {motorista} • Rec: {recebedor}]",
+    )
+    return {"success": True, "already_concluded": already_concluded, "data": exp}
 
 
 @router.put("/{id}")

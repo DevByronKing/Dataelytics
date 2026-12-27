@@ -1,24 +1,29 @@
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useRef } from 'react'
 import NPSWidget from '../nps/NPSWidget'
+import PlantSelect from '../PlantSelect'
 import { useAuth, canAccess } from '../../contexts/AuthContext'
+import { useOperational } from '../../contexts/OperationalContext'
 import { useAlertas } from '../../hooks/useData'
 import elisLogo from '../../assets/elis-logo.png'
 
 const navItems = [
-  { path: '/',                label: 'Início',                 icon: '🏠' },
-  { path: '/dashboard',       label: 'Dashboard Executivo',    icon: '📊' },
-  { path: '/expedicao',       label: 'Farol da Expedição',     icon: '🚚' },
-  { path: '/producao',        label: 'Eficiência Produção',    icon: '🏭' },
-  { path: '/historico',       label: 'Histórico & Ranking',    icon: '📈' },
-  { path: '/estoque',         label: 'Gestão de Estoque',      icon: '📦' },
-  { path: '/rastreabilidade', label: 'Rastreabilidade RFID',   icon: '📡' },
-  { path: '/logistica',       label: 'Controle Logístico',     icon: '🚛' },
-  { path: '/iot',             label: 'Eficiência (Máquinas)',  icon: '⚙️' },
-  { path: '/nps',             label: 'Satisfação (NPS)',       icon: '⭐' },
-  { path: '/usuarios',        label: 'Governança & Acessos',   icon: '🔐' },
-  { path: '/tv',              label: 'Modo TV Fábrica',        icon: '📺' },
+  { path: '/',                label: 'Início',                 shortLabel: 'Início',    icon: '🏠' },
+  { path: '/dashboard',       label: 'Dashboard Executivo',    shortLabel: 'Painel',    icon: '📊' },
+  { path: '/expedicao',       label: 'Farol da Expedição',     shortLabel: 'Expedição', icon: '🚚' },
+  { path: '/producao',        label: 'Eficiência Produção',    shortLabel: 'Produção',  icon: '🏭' },
+  { path: '/rastreabilidade', label: 'Rastreabilidade RFID',   shortLabel: 'RFID',      icon: '📡' },
+  { path: '/logistica',       label: 'Controle Logístico',     shortLabel: 'Logística', icon: '🚛' },
+  { path: '/estoque',         label: 'Gestão de Estoque',      shortLabel: 'Estoque',   icon: '📦' },
+  { path: '/historico',       label: 'Histórico & Ranking',    shortLabel: 'Histórico', icon: '📈' },
+  { path: '/iot',             label: 'Eficiência (Máquinas)',  shortLabel: 'Máquinas',  icon: '⚙️' },
+  { path: '/nps',             label: 'Satisfação (NPS)',       shortLabel: 'NPS',       icon: '⭐' },
+  { path: '/usuarios',        label: 'Governança & Acessos',   shortLabel: 'Acessos',   icon: '🔐' },
+  { path: '/motorista',       label: 'App Motorista (Campo)',  shortLabel: 'Motorista', icon: '📱' },
+  { path: '/tv',              label: 'Modo TV Fábrica',        shortLabel: 'Modo TV',   icon: '📺' },
 ]
+
+const MOBILE_CORE_PATHS = ['/dashboard', '/expedicao', '/producao', '/rastreabilidade', '/logistica']
 
 export default function Layout() {
   const location = useLocation()
@@ -28,11 +33,22 @@ export default function Layout() {
   const [alertsOpen, setAlertsOpen] = useState(false)
   const alertsRef = useRef<HTMLDivElement>(null)
   const { user, logout } = useAuth()
+  const { selectedPlant, dateDisplayLabel, isCustomDate, resetToToday } = useOperational()
   const { alertas, marcarLido, marcarTodosLidos } = useAlertas()
 
   const visibleNavItems = navItems.filter(item =>
-    user ? canAccess(user.perfil, item.path) : false
+    item.path === '/motorista' ? true : user ? canAccess(user.perfil, item.path) : false
   )
+
+  const mobileBottomTabs = (() => {
+    const allowedCore = navItems.filter(
+      item =>
+        MOBILE_CORE_PATHS.includes(item.path) &&
+        (user ? canAccess(user.perfil, item.path) : false)
+    )
+    if (allowedCore.length >= 3) return allowedCore.slice(0, 5)
+    return visibleNavItems.filter(i => i.path !== '/tv').slice(0, 4)
+  })()
 
   const canUseAI = user?.perfil === 'gestor' || user?.perfil === 'expedidor'
 
@@ -65,6 +81,8 @@ export default function Layout() {
     }
   }, [alertsOpen])
 
+  const activeNav = navItems.find(n => n.path === location.pathname)
+
   return (
     <div className="flex min-h-screen relative w-full overflow-x-hidden" style={{ background: 'var(--color-surface-0)' }}>
       {/* Mobile Backdrop Overlay */}
@@ -78,25 +96,25 @@ export default function Layout() {
 
       {/* Sidebar */}
       <aside
-        className={`sidebar fixed top-0 left-0 h-screen h-[100dvh] z-50 flex flex-col transition-all duration-300 border-r border-white/5 ${
+        className={`sidebar fixed top-0 left-0 h-screen h-[100dvh] z-[60] flex flex-col transition-all duration-300 border-r border-white/5 ${
           mobileMenuOpen
             ? 'translate-x-0 w-72 max-w-[85vw] shadow-2xl'
             : '-translate-x-full lg:translate-x-0'
         } ${collapsed ? 'lg:w-16' : 'lg:w-60'}`}
         style={{ background: 'var(--color-surface-1)' }}
       >
-        <div className="flex items-center justify-between px-4 py-5 border-b border-white/5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 flex items-center justify-center shrink-0">
+        <div className="flex items-center justify-between px-4 py-4 border-b border-white/5">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 flex items-center justify-center shrink-0">
               <img src={elisLogo} alt="Elis Logo" className="w-full h-full object-contain" />
             </div>
             {(!collapsed || mobileMenuOpen) && (
-              <div>
-                <h1 className="text-sm font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
-                  Dataelytics Elis
+              <div className="min-w-0">
+                <h1 className="text-sm font-bold tracking-tight truncate" style={{ color: 'var(--color-text-primary)' }}>
+                  Datalytics Elis
                 </h1>
-                <p className="text-[10px] font-semibold" style={{ color: 'var(--color-elis-teal)' }}>
-                  Regional CNN • Enterprise
+                <p className="text-[10px] font-semibold truncate" style={{ color: 'var(--color-elis-teal)' }}>
+                  {selectedPlant.name} ({selectedPlant.uf}) • CNN
                 </p>
               </div>
             )}
@@ -112,9 +130,9 @@ export default function Layout() {
         </div>
 
         {/* Navigation Items */}
-        <nav className="flex-1 p-3 space-y-1 mt-1 overflow-y-auto">
+        <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
           {visibleNavItems.map(item => {
-            if (item.path === '/tv') {
+            if (item.path === '/tv' || item.path === '/motorista') {
               return (
                 <Link
                   key={item.path}
@@ -122,7 +140,7 @@ export default function Layout() {
                   className="sidebar-link"
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <span className="text-lg drop-shadow-md shrink-0">{item.icon}</span>
+                  <span className="text-base drop-shadow-md shrink-0">{item.icon}</span>
                   {(!collapsed || mobileMenuOpen) && <span className="truncate">{item.label}</span>}
                 </Link>
               )
@@ -135,7 +153,7 @@ export default function Layout() {
                 onClick={() => setMobileMenuOpen(false)}
                 className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
               >
-                <span className="text-lg drop-shadow-md shrink-0">{item.icon}</span>
+                <span className="text-base drop-shadow-md shrink-0">{item.icon}</span>
                 {(!collapsed || mobileMenuOpen) && <span className="truncate">{item.label}</span>}
               </NavLink>
             )
@@ -199,7 +217,7 @@ export default function Layout() {
           </div>
         )}
 
-        <div className="p-3.5 border-t hidden lg:block" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="p-3 border-t hidden lg:block" style={{ borderColor: 'var(--border-subtle)' }}>
           <div className="flex items-center gap-2 text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
             <span className="realtime-dot" />
             {!collapsed && <span>Sincronização BRT Ativa</span>}
@@ -208,7 +226,7 @@ export default function Layout() {
 
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className="hidden lg:block p-3 border-t text-xs font-medium transition-colors text-center w-full"
+          className="hidden lg:block p-2.5 border-t text-xs font-medium transition-colors text-center w-full"
           style={{ borderColor: 'var(--border-subtle)', color: 'var(--color-text-muted)' }}
         >
           {collapsed ? '→' : '← Recolher'}
@@ -222,7 +240,7 @@ export default function Layout() {
         } ml-0`}
       >
         <header
-          className="sticky top-0 z-30 px-3 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between border-b shrink-0"
+          className="sticky top-0 z-30 px-3 sm:px-6 py-2.5 sm:py-3.5 flex items-center justify-between border-b shrink-0 gap-2"
           style={{
             background: 'var(--glass-bg-start)',
             backdropFilter: 'blur(16px)',
@@ -230,10 +248,10 @@ export default function Layout() {
             borderColor: 'var(--glass-border)',
           }}
         >
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden w-9 h-9 rounded-lg flex items-center justify-center transition-colors shadow-sm shrink-0"
+              className="lg:hidden w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-colors shadow-sm shrink-0"
               style={{
                 background: 'var(--color-surface-2)',
                 border: '1px solid var(--border-subtle)',
@@ -241,30 +259,42 @@ export default function Layout() {
               }}
               aria-label="Abrir Menu de Navegação"
             >
-              <span className="text-lg">☰</span>
+              <span className="text-base">☰</span>
             </button>
 
             <div className="min-w-0">
-              <p className="text-base sm:text-xl font-bold tracking-tight truncate m-0" style={{ color: 'var(--color-text-primary)' }}>
-                {navItems.find(n => n.path === location.pathname)?.label || 'Dashboard'}
+              <p className="text-sm sm:text-lg font-bold tracking-tight truncate m-0" style={{ color: 'var(--color-text-primary)' }}>
+                {activeNav?.shortLabel && typeof window !== 'undefined' && window.innerWidth < 420
+                  ? activeNav.shortLabel
+                  : activeNav?.label || 'Dashboard'}
               </p>
-              <p className="text-[11px] sm:text-xs mt-0.5 hidden md:block truncate" style={{ color: 'var(--color-text-muted)' }}>
-                {new Date().toLocaleDateString('pt-BR', {
-                  weekday: 'long',
-                  day: 'numeric',
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </p>
+              <div className="flex items-center gap-1.5 text-[10px] sm:text-xs truncate" style={{ color: 'var(--color-text-muted)' }}>
+                <span className="truncate">
+                  {selectedPlant.name}/{selectedPlant.uf} • {dateDisplayLabel}
+                </span>
+                {isCustomDate && (
+                  <button
+                    type="button"
+                    onClick={resetToToday}
+                    className="underline font-semibold shrink-0"
+                    style={{ color: 'var(--color-elis-teal)' }}
+                  >
+                    (Hoje)
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Seletor das 15 Unidades da Regional CNN */}
+            <PlantSelect compact />
+
             {/* Central de Alertas (Sino Auditável) */}
             <div className="relative" ref={alertsRef}>
               <button
                 onClick={() => setAlertsOpen(!alertsOpen)}
-                className="relative w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-transform hover:scale-105 shadow-sm"
+                className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-transform hover:scale-105 shadow-sm"
                 style={{
                   background: 'var(--color-surface-2)',
                   border: '1px solid var(--border-subtle)',
@@ -272,10 +302,10 @@ export default function Layout() {
                 title="Central de Alertas Operacionais"
                 aria-label="Central de Alertas Operacionais"
               >
-                <span className="text-sm sm:text-base">🔔</span>
+                <span className="text-sm">🔔</span>
                 {alertas.length > 0 && (
                   <span
-                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono font-extrabold text-white flex items-center justify-center"
+                    className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-mono font-extrabold text-white flex items-center justify-center"
                     style={{ background: 'var(--color-status-danger)' }}
                   >
                     {alertas.length > 9 ? '9+' : alertas.length}
@@ -301,7 +331,7 @@ export default function Layout() {
                         🔔 Central de Alertas ({alertas.length})
                       </p>
                       <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-                        Eventos automáticos de SLA, COALA e IA
+                        Eventos automáticos de SLA, Motorista, COALA e IA
                       </p>
                     </div>
                     {alertas.length > 0 && (
@@ -371,31 +401,35 @@ export default function Layout() {
             {/* Theme Toggle Button */}
             <button
               onClick={() => setIsLight(!isLight)}
-              className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center transition-transform hover:scale-110 shadow-sm"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg flex items-center justify-center transition-transform hover:scale-105 shadow-sm"
               style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
               title={isLight ? 'Ativar Modo Escuro' : 'Ativar Modo Claro'}
             >
-              <span className="text-sm sm:text-lg">{isLight ? '🌙' : '☀️'}</span>
+              <span className="text-sm">{isLight ? '🌙' : '☀️'}</span>
             </button>
 
-            {/* AI Assistant Button (only for roles with AI access) */}
+            {/* AI Assistant Button */}
             {canUseAI && (
               <button
                 onClick={() => window.dispatchEvent(new CustomEvent('open-ai'))}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg font-bold text-xs text-white shadow-lg transition-transform hover:scale-105 shrink-0"
+                className="flex items-center justify-center gap-1.5 w-8 h-8 sm:w-auto sm:h-9 sm:px-3 rounded-lg font-bold text-xs text-white shadow-md transition-transform hover:scale-105 shrink-0"
                 style={{
                   background: 'var(--color-elis-teal-dark)',
-                  boxShadow: '0 4px 14px rgba(0, 155, 152, 0.35)',
+                  boxShadow: '0 4px 12px rgba(0, 155, 152, 0.30)',
                 }}
+                title="Copiloto IA 360°"
               >
-                ✨ <span className="hidden sm:inline">IA Copilot</span>
+                <span>✨</span>
+                <span className="hidden sm:inline">IA Copilot</span>
               </button>
             )}
 
-            <NPSWidget />
+            <div className="hidden sm:block">
+              <NPSWidget />
+            </div>
 
             <div
-              className="hidden lg:block text-xs sm:text-sm font-mono font-medium px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg"
+              className="hidden xl:block text-xs font-mono font-medium px-3 py-1.5 rounded-lg"
               style={{
                 background: 'var(--color-surface-2)',
                 color: 'var(--color-text-secondary)',
@@ -408,12 +442,54 @@ export default function Layout() {
         </header>
 
         <div
-          className="p-3 sm:p-5 md:p-8 flex-1 w-full max-w-full overflow-x-hidden page-transition-enter"
+          className="p-3 sm:p-5 md:p-7 pb-24 lg:pb-8 flex-1 w-full max-w-full overflow-x-hidden page-transition-enter"
           key={location.pathname}
         >
           <Outlet />
         </div>
       </main>
+
+      {/* Native-Style Fixed Mobile Bottom Navigation (< 1024px) */}
+      <nav
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t px-1.5 py-1 flex items-center justify-around"
+        style={{
+          background: 'var(--color-surface-1)',
+          borderColor: 'var(--glass-border)',
+          backdropFilter: 'blur(16px)',
+          WebkitBackdropFilter: 'blur(16px)',
+          paddingBottom: 'max(4px, env(safe-area-inset-bottom))',
+        }}
+        aria-label="Navegação rápida mobile"
+      >
+        {mobileBottomTabs.map(tab => {
+          const isActive = location.pathname === tab.path
+          return (
+            <NavLink
+              key={tab.path}
+              to={tab.path}
+              className="flex-1 flex flex-col items-center justify-center py-1.5 px-1 rounded-xl no-underline transition-all min-w-0"
+              style={{
+                background: isActive ? 'rgba(0, 155, 152, 0.14)' : 'transparent',
+                color: isActive ? 'var(--color-elis-teal)' : 'var(--color-text-muted)',
+              }}
+            >
+              <span className="text-base leading-none">{tab.icon}</span>
+              <span className="text-[10px] font-bold mt-1 truncate max-w-full">
+                {tab.shortLabel}
+              </span>
+            </NavLink>
+          )
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className="flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-all shrink-0"
+          style={{ color: 'var(--color-text-muted)' }}
+        >
+          <span className="text-base leading-none">☰</span>
+          <span className="text-[10px] font-bold mt-1">Mais</span>
+        </button>
+      </nav>
     </div>
   )
 }

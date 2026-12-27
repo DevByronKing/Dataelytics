@@ -17,6 +17,18 @@ class ExpedicaoConcluir(BaseModel):
     peso_expedido_kg: Optional[float] = Field(default=None, ge=0, le=999999)
 
 
+class MotoristaCheckin(BaseModel):
+    motorista: Optional[str] = Field(default=None, max_length=120)
+    veiculo: Optional[str] = Field(default=None, max_length=40)
+
+
+class MotoristaBaixa(BaseModel):
+    motorista: Optional[str] = Field(default=None, max_length=120)
+    veiculo: Optional[str] = Field(default=None, max_length=40)
+    recebedor: Optional[str] = Field(default=None, max_length=120)
+    peso_expedido_kg: Optional[float] = Field(default=None, ge=0, le=999999)
+
+
 class ExpedicaoUpdate(BaseModel):
     horario_planejado: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     peso_previsto_kg: Optional[float] = Field(default=None, ge=0, le=999999)
@@ -54,6 +66,7 @@ class NPSCreate(BaseModel):
 class AIQuestion(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    planta: Optional[str] = Field(default=None, max_length=80)
 
 
 class EstoqueCreate(BaseModel):

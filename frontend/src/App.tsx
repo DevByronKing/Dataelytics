@@ -20,6 +20,7 @@ import LoadingScreen from './components/LoadingScreen'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { ToastProvider } from './contexts/ToastContext'
+import { OperationalProvider, useOperational } from './contexts/OperationalContext'
 import { OmnichannelProvider } from './components/NotificationPreviewModal'
 
 function AppContent() {
@@ -28,6 +29,7 @@ function AppContent() {
   const isLogin = location.pathname === '/login'
   const isMotorista = location.pathname === '/motorista'
   const { isAuthenticated, user } = useAuth()
+  const { selectedDate, selectedPlantFilter } = useOperational()
 
   const showAI =
     isAuthenticated &&
@@ -110,7 +112,7 @@ function AppContent() {
         </Route>
       </Routes>
 
-      {showAI && <AIPanel />}
+      {showAI && <AIPanel date={selectedDate} planta={selectedPlantFilter} />}
     </>
   )
 }
@@ -138,18 +140,20 @@ export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <OmnichannelProvider>
-          {loading && (
-            <div
-              className={`fixed inset-0 z-[9999] transition-opacity duration-300 pointer-events-none ${
-                fade ? 'opacity-0' : 'opacity-100'
-              }`}
-            >
-              <LoadingScreen />
-            </div>
-          )}
-          <AppContent />
-        </OmnichannelProvider>
+        <OperationalProvider>
+          <OmnichannelProvider>
+            {loading && (
+              <div
+                className={`fixed inset-0 z-[9999] transition-opacity duration-300 pointer-events-none ${
+                  fade ? 'opacity-0' : 'opacity-100'
+                }`}
+              >
+                <LoadingScreen />
+              </div>
+            )}
+            <AppContent />
+          </OmnichannelProvider>
+        </OperationalProvider>
       </AuthProvider>
     </ToastProvider>
   )

@@ -54,6 +54,8 @@ def _normalize_horario(raw: object) -> str | None:
 @router.post("/excel")
 async def importar_excel(
     file: UploadFile = File(...),
+    target_date: str | None = Query(default=None, description="Data alvo YYYY-MM-DD (padrão: hoje BRT)"),
+    planta: str = Query(default="CNN", max_length=50, description="Planta de destino"),
     user: dict = Depends(require_operacional),
 ):
     """
@@ -86,7 +88,12 @@ async def importar_excel(
             )
 
         sb = get_supabase()
-        today = today_iso()
+        dt_ref_str = target_date[:10] if target_date else today_iso()
+        try:
+            datetime.strptime(dt_ref_str, "%Y-%m-%d")
+        except ValueError:
+            dt_ref_str = today_iso()
+        planta_clean = (planta or "CNN").strip() or "CNN"
 
         payloads = []
         for row in rows[1:]:
@@ -116,7 +123,7 @@ async def importar_excel(
                 "manha" if int(horario_str[:2]) < 12 else ("tarde" if int(horario_str[:2]) < 18 else "noite")
             )
 
-            status_calc = calcular_status(horario_str, None, "pendente", today)
+            status_calc = calcular_status(horario_str, None, "pendente", dt_ref_str)
 
             payloads.append(
                 {
@@ -124,9 +131,9 @@ async def importar_excel(
                     "horario_planejado": horario_str,
                     "peso_previsto_kg": peso_val,
                     "turno": turno_val,
-                    "data": today,
+                    "data": dt_ref_str,
                     "status": status_calc,
-                    "planta": "CNN",
+                    "planta": planta_clean,
                     "observacoes": f"Importado via Excel ({file.filename})",
                 }
             )
@@ -141,7 +148,7 @@ async def importar_excel(
                 {
                     "tipo": "concluido",
                     "mensagem": f"📥 Planilha '{file.filename}' importada ({len(payloads)} expedições adicionadas)",
-                    "planta": "CNN",
+                    "planta": planta_clean,
                 }
             ).execute()
         except Exception:
@@ -150,7 +157,7 @@ async def importar_excel(
         return {
             "success": True,
             "message": f"{len(payloads)} expedições importadas com sucesso de {file.filename}",
-            "data": {"total_importados": len(payloads), "arquivo": file.filename},
+            "data": {"total_importados": len(payloads), "arquivo": file.filename, "data": dt_ref_str, "planta": planta_clean},
         }
     except HTTPException:
         raise
@@ -162,6 +169,8 @@ async def importar_excel(
 @router.post("/excel-producao")
 async def importar_excel_producao(
     file: UploadFile = File(...),
+    target_date: str | None = Query(default=None, description="Data alvo YYYY-MM-DD (padrão: hoje BRT)"),
+    planta: str = Query(default="CNN", max_length=50, description="Planta de destino"),
     user: dict = Depends(require_operacional),
 ):
     """
@@ -191,7 +200,12 @@ async def importar_excel_producao(
             raise HTTPException(400, f"Colunas obrigatórias: tipo, peso_kg. Encontradas: {list(header_map.keys())}")
 
         sb = get_supabase()
-        today = today_iso()
+        dt_ref_str = target_date[:10] if target_date else today_iso()
+        try:
+            datetime.strptime(dt_ref_str, "%Y-%m-%d")
+        except ValueError:
+            dt_ref_str = today_iso()
+        planta_clean = (planta or "CNN").strip() or "CNN"
 
         payloads = []
         for row in rows[1:]:
@@ -232,9 +246,9 @@ async def importar_excel_producao(
                     "tipo": tipo_clean,
                     "peso_kg": peso_float,
                     "turno": _normalize_turno(turno_raw),
-                    "data": today,
+                    "data": dt_ref_str,
                     "origem": "excel",
-                    "planta": "CNN",
+                    "planta": planta_clean,
                 }
             )
 
@@ -246,7 +260,7 @@ async def importar_excel_producao(
         return {
             "success": True,
             "message": f"{len(payloads)} registros de produção importados com sucesso",
-            "data": {"total_importados": len(payloads), "arquivo": file.filename},
+            "data": {"total_importados": len(payloads), "arquivo": file.filename, "data": dt_ref_str, "planta": planta_clean},
         }
     except HTTPException:
         raise
@@ -349,7 +363,7 @@ async def mock_coala_data(
                 "peso_expedido_kg": peso_exp,
                 "turno": turno_val,
                 "planta": "CNN",
-                "observacoes": "Sincronizado via Conector Desacoplado COALA",
+                "observacoes": "[MOCK_DEMO] Simulação demonstrativa de conector COALA (não operacional)",
             }
         )
 
@@ -364,7 +378,7 @@ async def mock_coala_data(
             "peso_kg": entrada_lote,
             "turno": "manha" if now.hour < 12 else "tarde",
             "data": today,
-            "origem": "api",
+            "origem": "mock",
             "planta": "CNN",
         }
     )
@@ -378,7 +392,7 @@ async def mock_coala_data(
                     "peso_kg": exp["peso_expedido_kg"],
                     "turno": exp["turno"],
                     "data": today,
-                    "origem": "api",
+                    "origem": "mock",
                     "planta": "CNN",
                 }
             )
@@ -390,7 +404,7 @@ async def mock_coala_data(
         sb.table("alertas_log").insert(
             {
                 "tipo": "concluido",
-                "mensagem": f"🔄 Conector COALA: {len(expedicoes)} cargas ({entrada_lote} kg) sincronizadas sem acesso direto ao ERP",
+                "mensagem": f"🧪 [MOCK_DEMO] Simulação COALA: {len(expedicoes)} cargas demonstrativas ({entrada_lote} kg, isoladas dos KPIs reais)",
                 "planta": "CNN",
             }
         ).execute()
@@ -399,14 +413,14 @@ async def mock_coala_data(
 
     return {
         "success": True,
-        "message": f"Lote COALA sincronizado: {len(expedicoes)} expedições ({entrada_lote:,} kg recebidos)".replace(",", "."),
-        "data": {"inseridos": len(expedicoes), "peso_entrada_kg": entrada_lote},
+        "message": f"Lote demonstrativo gravado com origem='mock': {len(expedicoes)} expedições (isolado dos KPIs reais).",
+        "data": {"inseridos": len(expedicoes), "peso_entrada_kg": entrada_lote, "origem": "mock"},
     }
 
 
 @router.post("/mock-historico")
 async def mock_historico_data(user: dict = Depends(require_operacional)):
-    """Simula dados dos últimos 30 dias para preencher o Histórico e Comparativos."""
+    """Grava histórico demonstrativo (origem='mock') dos últimos 30 dias, isolado dos KPIs reais."""
     sb = get_supabase()
     today = today_brt()
     thirty_ago = (today - timedelta(days=30)).isoformat()
@@ -446,7 +460,7 @@ async def mock_historico_data(user: dict = Depends(require_operacional)):
                 "peso_kg": entrada,
                 "turno": "manha",
                 "data": dt,
-                "origem": "api",
+                "origem": "mock",
                 "planta": "CNN",
             }
         )
@@ -457,7 +471,7 @@ async def mock_historico_data(user: dict = Depends(require_operacional)):
                 "peso_kg": saida,
                 "turno": "manha",
                 "data": dt,
-                "origem": "api",
+                "origem": "mock",
                 "planta": "CNN",
             }
         )
@@ -476,6 +490,7 @@ async def mock_historico_data(user: dict = Depends(require_operacional)):
                     "peso_expedido_kg": peso_p if status_choice == "concluido" else 0,
                     "turno": "manha",
                     "planta": "CNN",
+                    "observacoes": "[MOCK_DEMO] Histórico demonstrativo (não operacional)",
                 }
             )
 
@@ -486,5 +501,6 @@ async def mock_historico_data(user: dict = Depends(require_operacional)):
 
     return {
         "success": True,
-        "message": "Histórico de 30 dias verificado e sincronizado com sucesso!",
+        "message": "Histórico demonstrativo gravado com origem='mock' (isolado dos KPIs reais).",
+        "data": {"origem": "mock", "producoes": len(producoes), "expedicoes": len(expedicoes)},
     }

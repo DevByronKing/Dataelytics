@@ -8,12 +8,14 @@ import time
 from collections import defaultdict
 from contextlib import asynccontextmanager
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-load_dotenv()
+# Deterministic .env loading BEFORE importing routers or DB client
+from app.core.supabase_client import load_backend_env, init_supabase, is_using_local_db
+
+load_backend_env()
 
 # ─── Structured Logging ───
 logging.basicConfig(
@@ -23,8 +25,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("dataelytics_api")
 
-from app.routers import expedicao, producao, nps, ai, ingestao, estoque, auth
-from app.core.supabase_client import init_supabase
+from app.routers import expedicao, producao, nps, ai, ingestao, estoque, auth, indicadores
 from app.core.seed_data import (
     seed_one_year,
     ensure_recent_days_seeded,
@@ -35,30 +36,43 @@ from app.core.seed_data import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup / shutdown lifecycle — fast & safe on Vercel Serverless."""
+    """Startup / shutdown lifecycle — zero automatic demo seeds against operational DB."""
     logger.info("Dataelytics Elis API iniciando...")
     init_supabase()
-    logger.info("Supabase conectado!")
+    local_db = is_using_local_db()
+    logger.info("Banco conectado (modo=%s)", "local_sqlite" if local_db else "supabase")
 
+    enable_demo_seed = os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true"
+    allow_supabase_seed = os.getenv("ALLOW_SUPABASE_DEMO_SEED", "false").lower() == "true"
     is_serverless = bool(os.getenv("VERCEL"))
-    try:
-        if is_serverless and os.getenv("ENABLE_FULL_SEED", "").lower() != "true":
-            # Fast check (<150ms) so cold starts never hit Vercel 504 timeout
-            ensure_recent_days_seeded(days_back=7)
+
+    if enable_demo_seed:
+        if not local_db and not allow_supabase_seed:
+            logger.warning(
+                "Proteção ativa: ENABLE_DEMO_SEED=true ignorado em Supabase operacional "
+                "(defina ALLOW_SUPABASE_DEMO_SEED=true apenas em ambiente de laboratório)."
+            )
         else:
-            seed_one_year()
-    except Exception as e:
-        logger.error("Seed operacional falhou (não-fatal): %s", e)
+            try:
+                if is_serverless and os.getenv("ENABLE_FULL_SEED", "").lower() != "true":
+                    ensure_recent_days_seeded(days_back=7)
+                else:
+                    seed_one_year()
+            except Exception as e:
+                logger.error("Seed operacional falhou (não-fatal): %s", e)
 
-    try:
-        seed_estoque()
-    except Exception as e:
-        logger.error("Seed de estoque falhou (não-fatal): %s", e)
+            try:
+                seed_estoque()
+            except Exception as e:
+                logger.error("Seed de estoque falhou (não-fatal): %s", e)
+    else:
+        logger.info("Seeds automáticos desativados (ENABLE_DEMO_SEED=false).")
 
-    try:
-        seed_usuarios()
-    except Exception as e:
-        logger.error("Seed de usuarios falhou (não-fatal): %s", e)
+    if os.getenv("ENABLE_USER_SEED", "false").lower() == "true" and (local_db or allow_supabase_seed):
+        try:
+            seed_usuarios()
+        except Exception as e:
+            logger.error("Seed de usuarios falhou (não-fatal): %s", e)
 
     yield
     logger.info("Servidor encerrando...")
@@ -67,15 +81,15 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Dataelytics Elis API",
     description="Plataforma Inteligente de Produção, Expedição, Estoque e IA — Regional CNN",
-    version="2.5.0",
+    version="2.6.0",
     lifespan=lifespan,
 )
 
 
 # ─── Rate Limiting Middleware (Proxy-aware, Bounded In-Memory) ───
 _rate_limit_store: dict[str, list[float]] = defaultdict(list)
-RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX", "240"))  # generous for multi-tab live demos behind NAT
-RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW", "60"))  # seconds
+RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_MAX", "240"))
+RATE_LIMIT_WINDOW = int(os.getenv("RATE_LIMIT_WINDOW", "60"))
 
 
 @app.middleware("http")
@@ -92,7 +106,6 @@ async def rate_limit_middleware(request: Request, call_next):
     )
     now = time.time()
 
-    # Prevent unbounded dict growth
     if len(_rate_limit_store) > 2000:
         _rate_limit_store.clear()
 
@@ -141,6 +154,7 @@ app.add_middleware(
 )
 
 # ─── Routers ───
+app.include_router(indicadores.router, prefix="/api/indicadores", tags=["Indicadores Canônicos"])
 app.include_router(expedicao.router, prefix="/api/expedicao", tags=["Expedição"])
 app.include_router(producao.router, prefix="/api/producao", tags=["Produção"])
 app.include_router(nps.router, prefix="/api/nps", tags=["NPS"])
@@ -155,14 +169,14 @@ async def root():
     return {
         "status": "ok",
         "name": "Dataelytics Elis API",
-        "version": "2.5.0",
+        "version": "2.6.0",
         "docs": "/docs",
     }
 
 
 @app.get("/health", tags=["Health"])
 async def health():
-    """Deep health check — pings Supabase to verify connectivity."""
+    """Deep health check — pings database to verify connectivity (no secrets exposed)."""
     from app.core.supabase_client import get_supabase
 
     try:
@@ -174,4 +188,10 @@ async def health():
         db_status = "error"
 
     status = "ok" if db_status == "ok" else "degraded"
-    return {"status": status, "service": "Dataelytics Elis API", "database": db_status}
+    return {
+        "status": status,
+        "service": "Dataelytics Elis API",
+        "database": db_status,
+        "mode": "local_sqlite" if is_using_local_db() else "supabase",
+        "demo_seed_enabled": os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true",
+    }
