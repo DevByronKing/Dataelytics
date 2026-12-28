@@ -20,15 +20,25 @@ import LoadingScreen from './components/LoadingScreen'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { LanguageProvider } from './i18n/LanguageContext'
+import { ToastProvider } from './contexts/ToastContext'
+import { OperationalProvider, useOperational } from './contexts/OperationalContext'
+import { OmnichannelProvider } from './components/NotificationPreviewModal'
 
 function AppContent() {
   const location = useLocation()
   const isTVMode = location.pathname === '/tv'
   const isLogin = location.pathname === '/login'
+  const isMotorista = location.pathname === '/motorista'
   const { isAuthenticated, user } = useAuth()
+  const { selectedDate, selectedPlantFilter } = useOperational()
 
-  // Show AIPanel for gestores and expedidores (not on TV/Login)
-  const showAI = isAuthenticated && !isTVMode && !isLogin && (user?.perfil === 'gestor' || user?.perfil === 'expedidor')
+  // Show AIPanel for gestores and expedidores (not on TV/Login/Motorista)
+  const showAI =
+    isAuthenticated &&
+    !isTVMode &&
+    !isLogin &&
+    !isMotorista &&
+    (user?.perfil === 'gestor' || user?.perfil === 'expedidor')
 
   return (
     <>
@@ -104,8 +114,8 @@ function AppContent() {
         </Route>
       </Routes>
       
-      {/* AI Panel — only for gestores */}
-      {showAI && <AIPanel />}
+      {/* AI Panel — only for gestores/expedidores, synced with active date/plant */}
+      {showAI && <AIPanel date={selectedDate} planta={selectedPlantFilter} />}
     </>
   )
 }
@@ -131,16 +141,22 @@ export default function App() {
 
   return (
     <LanguageProvider>
-    <AuthProvider>
-      {loading && (
-        <div 
-          className={`fixed inset-0 z-[9999] transition-opacity duration-500 pointer-events-none ${fade ? 'opacity-0' : 'opacity-100'}`}
-        >
-          <LoadingScreen />
-        </div>
-      )}
-      <AppContent />
-    </AuthProvider>
+      <AuthProvider>
+        <ToastProvider>
+          <OperationalProvider>
+            <OmnichannelProvider>
+              {loading && (
+                <div
+                  className={`fixed inset-0 z-[9999] transition-opacity duration-500 pointer-events-none ${fade ? 'opacity-0' : 'opacity-100'}`}
+                >
+                  <LoadingScreen />
+                </div>
+              )}
+              <AppContent />
+            </OmnichannelProvider>
+          </OperationalProvider>
+        </ToastProvider>
+      </AuthProvider>
     </LanguageProvider>
   )
 }

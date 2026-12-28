@@ -1,0 +1,256 @@
+"""Focused integration tests for canonical KPIs, mock isolation, idempotent driver delivery,
+disabled auto-seeds, and 7-day trend honesty.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from datetime import date, timedelta
+from unittest.mock import patch
+
+BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.core.local_db import LocalSupabaseClient  # noqa: E402
+from app.core import supabase_client  # noqa: E402
+from main import app  # noqa: E402
+
+
+class TestOperationalConsistency(unittest.TestCase):
+    def setUp(self):
+        self.tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self.tmp_db.close()
+        os.environ["LOCAL_SQLITE_PATH"] = self.tmp_db.name
+        os.environ["ENABLE_DEMO_SEED"] = "false"
+        os.environ["ENABLE_USER_SEED"] = "false"
+        os.environ.pop("SUPABASE_URL", None)
+        os.environ.pop("SUPABASE_ANON_KEY", None)
+        os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
+        os.environ.pop("GEMINI_API_KEY", None)
+
+        supabase_client.reset_supabase_client_for_tests()
+        self.client_cm = TestClient(app)
+        self.client = self.client_cm.__enter__()
+        self.sb = supabase_client.get_supabase()
+        self.assertIsInstance(self.sb, LocalSupabaseClient)
+
+    def tearDown(self):
+        self.client_cm.__exit__(None, None, None)
+        supabase_client.reset_supabase_client_for_tests()
+        try:
+            os.unlink(self.tmp_db.name)
+        except OSError:
+            pass
+
+    def test_startup_seeds_disabled_by_default(self):
+        """Server startup with default env must NOT insert demo rows."""
+        exps = self.sb.table("expedicao_diaria").select("id").execute().data or []
+        prods = self.sb.table("producao_diaria").select("id").execute().data or []
+        self.assertEqual(len(exps), 0)
+        self.assertEqual(len(prods), 0)
+
+        snap = self.client.get("/api/indicadores/resumo?target_date=2026-12-20").json()["data"]
+        self.assertFalse(snap["resumo"]["eficiencia_disponivel"])
+        self.assertIsNone(snap["resumo"]["eficiencia_pct"])
+        self.assertEqual(len(snap["tendencia_7d"]), 7)
+        for day in snap["tendencia_7d"]:
+            self.assertFalse(day["has_data"])
+            self.assertIsNone(day["eficiencia"])
+
+    def test_mock_records_excluded_and_preserved(self):
+        """Mock rows must NOT pollute real KPIs and must NOT be deleted from DB."""
+        target = "2026-12-22"
+
+        # Insert real production: 1000 entrada, 700 saida -> 70.0%
+        self.sb.table("producao_diaria").insert([
+            {"data": target, "cliente": "Geral Planta", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
+            {"data": target, "cliente": "Hospital A", "tipo": "saida", "peso_kg": 700, "turno": "manha", "planta": "CNN", "origem": "api"},
+            # Mock rows that would distort efficiency to 20% if mixed in!
+            {"data": target, "cliente": "Mock Geral", "tipo": "entrada", "peso_kg": 2500, "turno": "manha", "planta": "CNN", "origem": "mock"},
+        ]).execute()
+
+        # Insert 1 real expedition and 1 mock expedition
+        self.sb.table("expedicao_diaria").insert([
+            {"data": target, "cliente": "Hospital Real", "horario_planejado": "10:00", "status": "no_prazo", "peso_previsto_kg": 300, "peso_expedido_kg": 0, "turno": "manha", "planta": "CNN", "observacoes": "Carga real"},
+            {"data": target, "cliente": "Hospital Mock", "horario_planejado": "11:00", "status": "atrasado", "peso_previsto_kg": 900, "peso_expedido_kg": 0, "turno": "manha", "planta": "CNN", "observacoes": "[MOCK_DEMO] Gerado em teste"},
+        ]).execute()
+
+        snap = self.client.get(f"/api/indicadores/resumo?target_date={target}").json()["data"]
+        self.assertTrue(snap["resumo"]["eficiencia_disponivel"])
+        self.assertEqual(snap["resumo"]["eficiencia_pct"], 70.0)
+        self.assertEqual(snap["resumo"]["entrada_total"], 1000.0)
+        self.assertEqual(snap["resumo"]["saida_total"], 700.0)
+        self.assertEqual(snap["expedicao_stats"]["total"], 1)
+        self.assertEqual(snap["qualidade_dados"]["registros_mock_producao_ignorados"], 1)
+        self.assertEqual(snap["qualidade_dados"]["registros_mock_expedicao_ignorados"], 1)
+
+        # Ensure mock rows were NOT deleted
+        all_prod = self.sb.table("producao_diaria").select("id, origem").eq("data", target).execute().data
+        all_exp = self.sb.table("expedicao_diaria").select("id").eq("data", target).execute().data
+        self.assertEqual(len(all_prod), 3)
+        self.assertEqual(len(all_exp), 2)
+
+        # AI must report the exact 70.0% and mention mock isolation
+        ai_ins = self.client.get(f"/api/ai/insights?date={target}").json()["data"]
+        self.assertEqual(ai_ins["eficiencia_pct"], 70.0)
+        self.assertIn("70.0%", ai_ins["insights"])
+        self.assertIn("mock", ai_ins["insights"].lower())
+
+    def test_exact_consistency_across_endpoints_and_ai(self):
+        """API canonical, producao, expedicao, AI insights, and AI chat must report exact same values."""
+        target = "2026-12-21"
+        self.sb.table("producao_diaria").insert([
+            {"data": target, "cliente": "Geral", "tipo": "entrada", "peso_kg": 2000, "turno": "manha", "planta": "Ananindeua", "origem": "manual"},
+            {"data": target, "cliente": "Clinica X", "tipo": "saida", "peso_kg": 1400, "turno": "manha", "planta": "Ananindeua", "origem": "api"},
+            # Different plant should be excluded when filtering planta=Ananindeua
+            {"data": target, "cliente": "Outra", "tipo": "entrada", "peso_kg": 8000, "turno": "manha", "planta": "Natal", "origem": "manual"},
+        ]).execute()
+        self.sb.table("expedicao_diaria").insert([
+            {"data": target, "cliente": "Clinica X", "horario_planejado": "09:00", "horario_real": "08:55", "status": "concluido", "peso_previsto_kg": 1400, "peso_expedido_kg": 1400, "turno": "manha", "planta": "Ananindeua"},
+            {"data": target, "cliente": "Hotel Y", "horario_planejado": "14:00", "status": "atrasado", "peso_previsto_kg": 600, "peso_expedido_kg": 0, "turno": "tarde", "planta": "Ananindeua"},
+        ]).execute()
+
+        ind = self.client.get(f"/api/indicadores/resumo?target_date={target}&planta=Ananindeua").json()["data"]
+        prod = self.client.get(f"/api/producao/hoje?target_date={target}&planta=Ananindeua").json()["data"]
+        exp = self.client.get(f"/api/expedicao/hoje?target_date={target}&planta=Ananindeua").json()["data"]
+        ai_ins = self.client.get(f"/api/ai/insights?date={target}&planta=Ananindeua").json()["data"]
+        ai_chat = self.client.post(
+            "/api/ai/chat",
+            json={"message": "Qual a eficiência da planta hoje?", "date": target, "planta": "Ananindeua"},
+        ).json()["data"]
+
+        # Exact efficiency = 1400 / 2000 = 70.0% everywhere
+        self.assertEqual(ind["resumo"]["eficiencia_pct"], 70.0)
+        self.assertEqual(prod["resumo"]["eficiencia_pct"], 70.0)
+        self.assertEqual(ai_ins["eficiencia_pct"], 70.0)
+        self.assertEqual(ai_chat["eficiencia_pct"], 70.0)
+        self.assertEqual(ind["expedicao_stats"]["concluidos"], exp["stats"]["concluidos"])
+        self.assertEqual(ind["expedicao_stats"]["total"], exp["stats"]["total"])
+        self.assertIn("70.0%", ai_ins["insights"])
+        self.assertIn("70.0%", ai_chat["answer"])
+        self.assertIn(target, ai_chat["answer"])
+
+        # Simulate Gemini returning a drifting/wrong number without canonical prefix — guard must inject canonical header
+        with patch("app.routers.ai._call_gemini_api", return_value=("A eficiência estimada parece ser 20% hoje.", "mock-gemini")):
+            ai_guarded = self.client.post(
+                "/api/ai/chat",
+                json={"message": "Resumo", "date": target, "planta": "Ananindeua"},
+            ).json()["data"]
+            self.assertIn("70.0%", ai_guarded["answer"])
+            self.assertIn(target, ai_guarded["answer"])
+
+    def test_driver_checkin_and_idempotent_baixa(self):
+        """Concluding via Driver App updates real expedition, inserts EXACTLY 1 saida row, and ignores retries."""
+        target = "2026-12-23"
+        self.sb.table("producao_diaria").insert([
+            {"data": target, "cliente": "Geral", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
+        ]).execute()
+        created = self.sb.table("expedicao_diaria").insert({
+            "data": target,
+            "cliente": "Hospital Vida",
+            "horario_planejado": "11:00",
+            "status": "atrasado",
+            "peso_previsto_kg": 800,
+            "peso_expedido_kg": 0,
+            "turno": "manha",
+            "planta": "CNN",
+        }).execute().data[0]
+        exp_id = created["id"]
+
+        # Before delivery: 0% (0 / 1000)
+        before = self.client.get(f"/api/indicadores/resumo?target_date={target}").json()["data"]
+        self.assertEqual(before["resumo"]["eficiencia_pct"], 0.0)
+        self.assertEqual(before["expedicao_stats"]["concluidos"], 0)
+
+        # Step 1: check-in
+        ci = self.client.post(f"/api/expedicao/{exp_id}/checkin-motorista", json={"motorista": "Ana", "veiculo": "FROTA-02"})
+        self.assertEqual(ci.status_code, 200)
+
+        # Step 2: driver baixa (first call)
+        b1 = self.client.post(
+            f"/api/expedicao/{exp_id}/baixa-motorista",
+            json={"motorista": "Ana", "veiculo": "FROTA-02", "recebedor": "João", "peso_expedido_kg": 800},
+        ).json()
+        self.assertTrue(b1["success"])
+        self.assertFalse(b1["already_concluded"])
+
+        # Step 3: retry driver baixa (second call — MUST NOT duplicate saida!)
+        b2 = self.client.post(
+            f"/api/expedicao/{exp_id}/baixa-motorista",
+            json={"motorista": "Ana", "veiculo": "FROTA-02", "recebedor": "João", "peso_expedido_kg": 800},
+        ).json()
+        self.assertTrue(b2["success"])
+        self.assertTrue(b2["already_concluded"])
+
+        # Verify exactly 1 saida row in producao_diaria
+        saidas = (
+            self.sb.table("producao_diaria")
+            .select("*")
+            .eq("data", target)
+            .eq("tipo", "saida")
+            .execute()
+            .data
+        )
+        self.assertEqual(len(saidas), 1)
+        self.assertEqual(float(saidas[0]["peso_kg"]), 800.0)
+
+        # After delivery: 80.0% across canonical API, producao, and AI
+        after = self.client.get(f"/api/indicadores/resumo?target_date={target}").json()["data"]
+        ai_after = self.client.get(f"/api/ai/insights?date={target}").json()["data"]
+        self.assertEqual(after["resumo"]["eficiencia_pct"], 80.0)
+        self.assertEqual(after["resumo"]["saida_total"], 800.0)
+        self.assertEqual(after["expedicao_stats"]["concluidos"], 1)
+        self.assertEqual(ai_after["eficiencia_pct"], 80.0)
+        self.assertIn("80.0%", ai_after["insights"])
+
+    def test_seven_day_trend_consecutive_and_honest(self):
+        """Trend must return 7 consecutive days ending on target_date with nulls for missing days."""
+        target = date(2026, 12, 27)
+        d_minus_6 = (target - timedelta(days=6)).isoformat()
+        d_minus_2 = (target - timedelta(days=2)).isoformat()
+
+        self.sb.table("producao_diaria").insert([
+            {"data": d_minus_6, "cliente": "G", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
+            {"data": d_minus_6, "cliente": "C", "tipo": "saida", "peso_kg": 950, "turno": "manha", "planta": "CNN", "origem": "api"},
+            {"data": d_minus_2, "cliente": "G", "tipo": "entrada", "peso_kg": 500, "turno": "manha", "planta": "CNN", "origem": "manual"},
+            {"data": d_minus_2, "cliente": "C", "tipo": "saida", "peso_kg": 400, "turno": "manha", "planta": "CNN", "origem": "api"},
+        ]).execute()
+
+        snap = self.client.get(f"/api/indicadores/resumo?target_date={target.isoformat()}").json()["data"]
+        trend = snap["tendencia_7d"]
+        self.assertEqual(len(trend), 7)
+        self.assertEqual([t["data"] for t in trend], [(target - timedelta(days=6 - i)).isoformat() for i in range(7)])
+
+        self.assertTrue(trend[0]["has_data"])
+        self.assertEqual(trend[0]["eficiencia"], 95.0)
+        self.assertFalse(trend[1]["has_data"])
+        self.assertIsNone(trend[1]["eficiencia"])
+        self.assertTrue(trend[4]["has_data"])
+        self.assertEqual(trend[4]["eficiencia"], 80.0)
+        self.assertFalse(trend[6]["has_data"])
+        self.assertIsNone(trend[6]["eficiencia"])
+
+    def test_no_fake_rfid_or_oee_in_ai_answers(self):
+        """AI must explicitly report RFID and OEE telemetry as unavailable instead of inventing values."""
+        target = "2026-12-23"
+        rfid_ans = self.client.post(
+            "/api/ai/chat",
+            json={"message": "Quantas peças estão na lavagem RFID agora?", "date": target},
+        ).json()["data"]["answer"]
+        oee_ans = self.client.post(
+            "/api/ai/chat",
+            json={"message": "Qual o OEE das calandras e máquinas?", "date": target},
+        ).json()["data"]["answer"]
+        self.assertIn("indispon", rfid_ans.lower())
+        self.assertIn("indispon", oee_ans.lower())
+        self.assertNotIn("92% oee", oee_ans.lower())
+        self.assertNotIn("m-03", oee_ans.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

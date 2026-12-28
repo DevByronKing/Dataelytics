@@ -34,8 +34,14 @@ env/
 
 # Local Environment Variables
 .env
-backend-python/.env
-backend/.env
+.env.*
+!.env.example
+frontend/.env*
+!frontend/.env.example
+backend-python/.env*
+!backend-python/.env.example
+backend/.env*
+!backend/.env.example
 
 # Editor & OS
 .vscode/*
@@ -44,5 +50,7 @@ backend/.env
 .DS_Store
 Thumbs.db
 
-# Local fallback SQLite database
+# Local fallback SQLite databases
+*.db
+*.db-*
 local_datalytics.db

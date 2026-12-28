@@ -40,7 +40,7 @@ export const PERFIL_ROUTES: Record<UserPerfil, string[]> = {
     '/estoque', '/rastreabilidade', '/logistica', '/iot', '/nps', '/tv', '/usuarios',
   ],
   expedidor: [
-    '/', '/expedicao', '/producao', '/tv',
+    '/', '/expedicao', '/producao', '/rastreabilidade', '/estoque', '/tv',
   ],
   comum: [
     '/', '/nps', '/tv',

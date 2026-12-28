@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react'
+import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth, canAccess } from '../contexts/AuthContext'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useOperational } from '../contexts/OperationalContext'
 import { useExpedicao, useProducao } from '../hooks/useData'
-import { CNN_PLANTS } from '../data/plants'
+import { formatCanonicalEfficiency } from '../lib/requestGuard'
 import { Icons } from '../components/Icons'
 import type { TKey } from '../i18n/translations'
 
@@ -20,52 +21,47 @@ export default function Home() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const { t, lang } = useLanguage()
-  const { stats } = useExpedicao()
-  const { resumo } = useProducao()
+  const { selectedDate, selectedPlantFilter, selectedPlant, dateDisplayLabel } = useOperational()
+  const { stats } = useExpedicao(selectedDate, selectedPlantFilter)
+  const { resumo } = useProducao(selectedDate, selectedPlantFilter)
 
-  const [plantId, setPlantId] = useState(() => localStorage.getItem('datalytics_active_plant') || 'ananindeua')
-  useEffect(() => {
-    const sync = (e: Event) => {
-      const detail = (e as CustomEvent<string>).detail
-      if (detail) setPlantId(detail)
-    }
-    window.addEventListener('plant-change', sync)
-    return () => window.removeEventListener('plant-change', sync)
-  }, [])
-
-  const plant = CNN_PLANTS.find(p => p.id === plantId) ?? CNN_PLANTS[0]
+  const plant = selectedPlant
   const quick = QUICK.filter(q => canAccess(user?.perfil, q.path))
-  const slaPct = stats.total > 0 ? Math.round(((stats.total - stats.atrasados) / stats.total) * 100) : 100
+  const effDisponivel = Boolean(resumo.eficiencia_disponivel)
+  const effValor = resumo.eficiencia_pct ?? (effDisponivel ? resumo.eficiencia : null)
+  const effLabel = formatCanonicalEfficiency(effValor, effDisponivel)
+  const slaVal = stats.sla_dia_pct
+  const slaLabel = slaVal !== null && slaVal !== undefined ? `${Math.round(slaVal)}%` : '—'
 
   const copy = {
     pt: {
       unit: 'Unidade ativa',
-      eff: 'Eficiência Hoje',
+      eff: 'Eficiência',
       sla: 'SLA no Prazo',
       done: 'Expedidos',
-      vol: 'Saída Hoje',
+      vol: 'Saída',
       c1Badge: `${stats.atrasados} em atraso · ${stats.no_prazo + stats.concluidos} regulares`,
-      c2Badge: `SLA ${slaPct}% · Meta ≥ 94%`,
+      c2Badge: `SLA ${slaLabel} · Meta ≥ 94%`,
       c3Badge: `${(resumo.entrada_total / 1000).toFixed(1)}t entrada → ${(resumo.saida_total / 1000).toFixed(1)}t saída`,
     },
     en: {
       unit: 'Active plant',
-      eff: 'Efficiency Today',
+      eff: 'Efficiency',
       sla: 'On-Time SLA',
       done: 'Shipped',
-      vol: 'Outflow Today',
+      vol: 'Outflow',
       c1Badge: `${stats.atrasados} delayed · ${stats.no_prazo + stats.concluidos} on track`,
-      c2Badge: `SLA ${slaPct}% · Target ≥ 94%`,
+      c2Badge: `SLA ${slaLabel} · Target ≥ 94%`,
       c3Badge: `${(resumo.entrada_total / 1000).toFixed(1)}t in → ${(resumo.saida_total / 1000).toFixed(1)}t out`,
     },
     fr: {
       unit: 'Usine active',
-      eff: "Efficacité aujourd'hui",
+      eff: 'Efficacité',
       sla: 'SLA à temps',
       done: 'Expédiés',
-      vol: "Sortie aujourd'hui",
+      vol: 'Sortie',
       c1Badge: `${stats.atrasados} en retard · ${stats.no_prazo + stats.concluidos} conformes`,
-      c2Badge: `SLA ${slaPct}% · Objectif ≥ 94%`,
+      c2Badge: `SLA ${slaLabel} · Objectif ≥ 94%`,
       c3Badge: `${(resumo.entrada_total / 1000).toFixed(1)}t entrée → ${(resumo.saida_total / 1000).toFixed(1)}t sortie`,
     },
   }[lang]
@@ -92,7 +88,7 @@ export default function Home() {
       title: 'home.p2.title',
       desc: 'home.p2.desc',
       metric: copy.c2Badge,
-      ok: slaPct >= 90,
+      ok: slaVal === null || slaVal === undefined || slaVal >= 90,
     },
     {
       path: '/producao',
@@ -100,7 +96,7 @@ export default function Home() {
       title: 'home.p3.title',
       desc: 'home.p3.desc',
       metric: copy.c3Badge,
-      ok: resumo.eficiencia >= 94,
+      ok: effDisponivel && (effValor ?? 0) >= 94,
     },
   ]
 
@@ -112,7 +108,7 @@ export default function Home() {
           <div className="max-w-xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 border border-white/25 mb-3">
               <Icons.Building className="w-3.5 h-3.5" />
-              <span>{copy.unit}: <strong>{plant.name} ({plant.uf})</strong> · Regional CNN</span>
+              <span>{copy.unit}: <strong>{plant.name} ({plant.uf})</strong> · {dateDisplayLabel}</span>
             </div>
             <h1 className="text-2xl sm:text-4xl font-light tracking-tight mb-1.5">{t('home.welcome')}</h1>
             <p className="text-xs sm:text-sm text-white/85 mb-6">{t('home.welcomeSub')}</p>
@@ -141,8 +137,8 @@ export default function Home() {
 
           {/* Live Pulse Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2.5 lg:w-[340px] shrink-0">
-            <HeroMetric label={copy.eff} value={`${resumo.eficiencia.toFixed(1)}%`} warn={resumo.eficiencia > 0 && resumo.eficiencia < 94} />
-            <HeroMetric label={copy.sla} value={`${slaPct}%`} warn={slaPct < 85} />
+            <HeroMetric label={copy.eff} value={effLabel} warn={effDisponivel && (effValor ?? 0) < 94} />
+            <HeroMetric label={copy.sla} value={slaLabel} warn={slaVal !== null && slaVal !== undefined && slaVal < 85} />
             <HeroMetric label={copy.done} value={`${stats.concluidos}/${stats.total}`} />
             <HeroMetric label={copy.vol} value={`${(resumo.saida_total / 1000).toFixed(1)}t`} />
           </div>

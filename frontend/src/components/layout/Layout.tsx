@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import NPSWidget from '../nps/NPSWidget'
 import { useAuth, canAccess } from '../../contexts/AuthContext'
 import { useLanguage } from '../../i18n/LanguageContext'
+import { useOperational, getTodayBRTISO } from '../../contexts/OperationalContext'
 import type { TKey } from '../../i18n/translations'
 import LanguageSelect from '../LanguageSelect'
 import PlantSelect from '../PlantSelect'
@@ -50,6 +51,9 @@ export default function Layout() {
   const [search, setSearch] = useState('')
   const { user, logout } = useAuth()
   const { t, locale, lang } = useLanguage()
+  const { selectedDate, setSelectedDate, isCustomDate, resetToToday } = useOperational()
+  const effectiveDateValue = selectedDate || getTodayBRTISO()
+  const todayBtnLabel = { pt: 'Hoje', en: 'Today', fr: "Auj." }[lang]
 
   const label = (path: string) => t(`nav.${path}` as TKey)
 
@@ -108,8 +112,28 @@ export default function Layout() {
         {/* Search + Mobile Plant */}
         {expanded && (
           <div className="px-3 pt-3 space-y-2">
-            <div className="md:hidden">
+            <div className="md:hidden space-y-2">
               <PlantSelect fullWidth />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={effectiveDateValue}
+                  onChange={e => e.target.value && setSelectedDate(e.target.value)}
+                  className="flex-1 h-9 px-2.5 rounded-xl text-xs font-semibold text-white outline-none [color-scheme:dark]"
+                  style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.26)' }}
+                  aria-label="Data operacional"
+                />
+                {isCustomDate && (
+                  <button
+                    type="button"
+                    onClick={resetToToday}
+                    className="h-9 px-2.5 rounded-xl text-[11px] font-bold text-white shrink-0"
+                    style={{ background: 'rgba(255,255,255,.18)', border: '1px solid rgba(255,255,255,.3)' }}
+                  >
+                    {todayBtnLabel}
+                  </button>
+                )}
+              </div>
             </div>
             <label className="sb-search">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
@@ -222,8 +246,26 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="hidden md:block">
+            <div className="hidden md:flex items-center gap-1.5">
               <PlantSelect />
+              <input
+                type="date"
+                value={effectiveDateValue}
+                onChange={e => e.target.value && setSelectedDate(e.target.value)}
+                className="h-9 px-2.5 rounded-full text-xs font-semibold text-white outline-none [color-scheme:dark] cursor-pointer"
+                style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.26)' }}
+                aria-label="Data operacional"
+              />
+              {isCustomDate && (
+                <button
+                  type="button"
+                  onClick={resetToToday}
+                  className="h-9 px-2.5 rounded-full text-[11px] font-bold text-white transition-colors hover:bg-white/25"
+                  style={{ background: 'rgba(255,255,255,.18)', border: '1px solid rgba(255,255,255,.3)' }}
+                >
+                  {todayBtnLabel}
+                </button>
+              )}
             </div>
 
             <LanguageSelect variant="compact" />

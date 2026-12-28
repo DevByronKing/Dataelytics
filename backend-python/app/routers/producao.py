@@ -1,134 +1,139 @@
-"""Sprint 02 – Produção routes"""
+"""Sprint 02 – Produção & Métricas Executivas (conectado ao metrics_engine canônico)"""
 import logging
 from datetime import date, timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.core.metrics_engine import (
+    compute_operational_snapshot,
+    is_mock_producao_row,
+    normalize_planta,
+    normalize_target_date,
+)
 from app.core.models import ProducaoCreate
 from app.core.supabase_client import get_supabase
+from app.core.timezone import today_iso
+from app.routers.auth import require_operacional
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+def compute_production_metrics(
+    target_date: str | None = None,
+    planta: str | None = None,
+    include_mock: bool = False,
+) -> dict:
+    """Wrapper canônico para manter compatibilidade com todos os consumidores."""
+    snap = compute_operational_snapshot(
+        target_date=target_date,
+        planta=planta,
+        include_mock=include_mock,
+    )
+    return {
+        "filtros": snap["filtros"],
+        "resumo": snap["resumo"],
+        "por_cliente": snap["por_cliente"],
+        "por_turno": snap["por_turno"],
+        "tendencia_7d": snap["tendencia_7d"],
+        "custo_oculto": snap["custo_oculto"],
+        "qualidade_dados": snap["qualidade_dados"],
+        "definicoes_oficiais": snap["definicoes_oficiais"],
+    }
+
+
 @router.get("/hoje")
-async def get_producao_hoje(target_date: str = None):
-    """Resumo de produção de um dia específico (padrão: hoje)."""
+async def get_producao_hoje(target_date: str | None = None, planta: str | None = None):
+    """Resumo completo de produção a partir do motor canônico (sem seed automático ou mock)."""
+    data = compute_production_metrics(target_date=target_date, planta=planta, include_mock=False)
+    return {"success": True, "data": data}
+
+
+@router.get("/historico")
+async def get_historico(target_date: str | None = None, planta: str | None = None):
+    """Histórico de 30 dias corridos até target_date (BRT), excluindo registros mock."""
     sb = get_supabase()
-    today = target_date if target_date else date.today().isoformat()
+    dt_ref, today_str = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    window_30d = [(dt_ref - timedelta(days=29 - i)).isoformat() for i in range(30)]
+    thirty_ago = window_30d[0]
 
-    resp = sb.table("producao_diaria").select("*").eq("data", today).execute()
-    registros = resp.data or []
+    prod_q = (
+        sb.table("producao_diaria")
+        .select("data, tipo, peso_kg, origem, planta")
+        .gte("data", thirty_ago)
+        .lte("data", today_str)
+        .limit(5000)
+    )
+    if planta_norm:
+        prod_q = prod_q.eq("planta", planta_norm)
+    prod_rows = prod_q.execute().data or []
 
-    entrada_total = sum(r["peso_kg"] for r in registros if r["tipo"] == "entrada")
-    saida_total = sum(r["peso_kg"] for r in registros if r["tipo"] == "saida")
-    eficiencia = (saida_total / entrada_total * 100) if entrada_total > 0 else 0
-    pendente = max(0, entrada_total - saida_total)
+    real_rows = [r for r in prod_rows if not is_mock_producao_row(r)]
+    mock_ignored = len(prod_rows) - len(real_rows)
 
-    # Per-client breakdown from expedições
-    exp_resp = sb.table("expedicao_diaria").select("*").eq("data", today).execute()
-    expedicoes = exp_resp.data or []
+    by_day: dict[str, dict[str, float]] = {
+        d: {"entrada": 0.0, "saida": 0.0} for d in window_30d
+    }
+    for r in real_rows:
+        dk = str(r.get("data") or "")[:10]
+        if dk in by_day:
+            peso = float(r.get("peso_kg") or 0)
+            if r.get("tipo") == "entrada":
+                by_day[dk]["entrada"] += peso
+            elif r.get("tipo") == "saida":
+                by_day[dk]["saida"] += peso
 
-    por_cliente = []
-    for exp in expedicoes:
-        saidas_cliente = sum(
-            r["peso_kg"]
-            for r in registros
-            if r["tipo"] == "saida" and r.get("cliente") == exp["cliente"]
-        )
-        peso_prev = exp.get("peso_previsto_kg", 0) or 0
-        ef_cliente = (
-            (saidas_cliente / peso_prev * 100)
-            if peso_prev > 0
-            else (100 if saidas_cliente > 0 else 0)
-        )
-        por_cliente.append(
+    diario = []
+    for dk in window_30d:
+        ent = round(by_day[dk]["entrada"], 1)
+        sai = round(by_day[dk]["saida"], 1)
+        has_data = ent > 0
+        diario.append(
             {
-                "cliente": exp["cliente"],
-                "peso_previsto": peso_prev,
-                "peso_expedido": exp.get("peso_expedido_kg", 0) or saidas_cliente,
-                "eficiencia": round(ef_cliente, 1),
-                "status": exp["status"],
-                "horario_planejado": exp["horario_planejado"],
-                "horario_real": exp.get("horario_real"),
+                "data": dk,
+                "entrada": ent,
+                "saida": sai,
+                "has_data": has_data,
+                "eficiencia": round(sai / ent * 100.0, 1) if has_data else None,
             }
         )
 
-    # Turno breakdown
-    por_turno = {}
-    for r in registros:
-        t = r.get("turno", "manha")
-        if t not in por_turno:
-            por_turno[t] = {"turno": t, "entrada": 0, "saida": 0}
-        por_turno[t]["entrada" if r["tipo"] == "entrada" else "saida"] += r["peso_kg"]
+    yesterday_str = (dt_ref - timedelta(days=1)).isoformat()
+    comparativo = [d for d in diario if d["data"] in [today_str, yesterday_str]]
 
     return {
         "success": True,
         "data": {
-            "resumo": {
-                "entrada_total": entrada_total,
-                "saida_total": saida_total,
-                "pendente": pendente,
-                "eficiencia": round(eficiencia, 2),
-                "status": "ok" if eficiencia >= 94 else "alerta" if eficiencia > 0 else "sem_dados",
-            },
-            "por_cliente": por_cliente,
-            "por_turno": list(por_turno.values()),
+            "diario": diario,
+            "comparativo": comparativo,
+            "filtros": {"data": today_str, "planta": planta_norm or "TODAS"},
+            "registros_mock_ignorados": mock_ignored,
         },
     }
 
 
-@router.get("/historico")
-async def get_historico():
-    """Histórico de produção para gráficos (últimos 30 dias)."""
-    sb = get_supabase()
-    # Fix #3: was 300
-    thirty_ago = (date.today() - timedelta(days=30)).isoformat()
-
-    resp = (
-        sb.table("producao_diaria")
-        .select("data, tipo, peso_kg")
-        .gte("data", thirty_ago)
-        .execute()
-    )
-    registros = resp.data or []
-
-    # Group by date
-    by_date: dict = {}
-    for r in registros:
-        d = r["data"]
-        if d not in by_date:
-            by_date[d] = {"data": d, "entrada": 0, "saida": 0}
-        by_date[d]["entrada" if r["tipo"] == "entrada" else "saida"] += r["peso_kg"]
-
-    diario = sorted(
-        [
-            {
-                "eficiencia": round(v["saida"] / v["entrada"] * 100, 2) if v["entrada"] > 0 else 0,
-                **v,
-            }
-            for v in by_date.values()
-        ],
-        key=lambda x: x["data"],
-    )
-
-    # Today vs Yesterday
-    today_str = date.today().isoformat()
-    yesterday_str = (date.today() - timedelta(days=1)).isoformat()
-    comparativo = [d for d in diario if d["data"] in [today_str, yesterday_str]]
-
-    return {"success": True, "data": {"diario": diario, "comparativo": comparativo}}
+def _resolve_write_date(target_date: str | None) -> str:
+    if not target_date:
+        return today_iso()
+    try:
+        return date.fromisoformat(str(target_date)[:10]).isoformat()
+    except ValueError:
+        return today_iso()
 
 
 @router.post("/entrada")
-async def registrar_entrada(body: ProducaoCreate):
+async def registrar_entrada(
+    body: ProducaoCreate,
+    target_date: str | None = Query(default=None),
+    user: dict = Depends(require_operacional),
+):
     """Registrar peso de entrada na planta."""
     sb = get_supabase()
-    # Fix #16: Validate tipo instead of silently mutating
     if body.tipo != "entrada":
         raise HTTPException(400, "Use o endpoint /saida para registrar saídas")
 
-    payload = {**body.model_dump(), "data": date.today().isoformat()}
+    payload = {**body.model_dump(), "data": _resolve_write_date(target_date)}
     resp = sb.table("producao_diaria").insert(payload).execute()
 
     if not resp.data:
@@ -138,14 +143,17 @@ async def registrar_entrada(body: ProducaoCreate):
 
 
 @router.post("/saida")
-async def registrar_saida(body: ProducaoCreate):
+async def registrar_saida(
+    body: ProducaoCreate,
+    target_date: str | None = Query(default=None),
+    user: dict = Depends(require_operacional),
+):
     """Registrar peso de saída por cliente."""
     sb = get_supabase()
-    # Fix #16: Validate tipo instead of silently mutating
     if body.tipo != "saida":
         raise HTTPException(400, "Use o endpoint /entrada para registrar entradas")
 
-    payload = {**body.model_dump(), "data": date.today().isoformat()}
+    payload = {**body.model_dump(), "data": _resolve_write_date(target_date)}
     resp = sb.table("producao_diaria").insert(payload).execute()
 
     if not resp.data:

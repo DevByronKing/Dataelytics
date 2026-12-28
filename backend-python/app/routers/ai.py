@@ -1,42 +1,56 @@
-"""AI router – Gemini integration with smart fallback via httpx"""
+"""AI router – Gemini REST integration grounded strictly on canonical metrics_engine."""
 import logging
 import os
-from datetime import date, timedelta, datetime
+from datetime import timedelta
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
+from app.core.metrics_engine import (
+    compute_operational_snapshot,
+    is_mock_expedicao_row,
+    normalize_planta,
+    normalize_target_date,
+)
 from app.core.models import AIQuestion
 from app.core.supabase_client import get_supabase
+from app.routers.estoque import status_estoque
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+DEFAULT_GEMINI_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
+]
 
-async def _call_gemini_api(prompt: str) -> str | None:
-    """Call Google Gemini REST API directly via httpx (lightweight, no gRPC/C++ binaries)."""
-    api_key = os.getenv("GEMINI_API_KEY")
+
+async def _call_gemini_api(prompt: str) -> tuple[str | None, str | None]:
+    """Call Google Gemini REST API directly via httpx with fast serverless-safe timeouts."""
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key or api_key == "your-gemini-api-key-here":
-        return None
+        return None, None
 
-    # Supported fast model
-    models = ["gemini-3.5-flash", "gemini-3.7-flash"]
+    env_model = os.getenv("GEMINI_MODEL", "").strip()
+    models = (
+        [env_model, *[m for m in DEFAULT_GEMINI_MODELS if m != env_model]]
+        if env_model
+        else DEFAULT_GEMINI_MODELS
+    )
+
     payload = {
-        "contents": [
-            {
-                "parts": [
-                    {"text": prompt}
-                ]
-            }
-        ]
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"maxOutputTokens": 900},
     }
 
     verify_ssl = os.getenv("DISABLE_SSL_VERIFY", "false").lower() != "true"
-    
-    for model_name in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
-        try:
-            async with httpx.AsyncClient(verify=verify_ssl, timeout=25.0) as client:
+    timeout_cfg = httpx.Timeout(8.0, connect=3.0)
+
+    async with httpx.AsyncClient(verify=verify_ssl, timeout=timeout_cfg) as client:
+        for model_name in models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+            try:
                 resp = await client.post(url, json=payload)
                 if resp.status_code == 200:
                     data = resp.json()
@@ -45,333 +59,475 @@ async def _call_gemini_api(prompt: str) -> str | None:
                         parts = candidates[0].get("content", {}).get("parts", [])
                         texts = [p["text"] for p in parts if "text" in p]
                         if texts:
-                            return "".join(texts).strip()
+                            return "".join(texts).strip(), model_name
                 else:
-                    logger.warning("Gemini model %s returned status %d: %s", model_name, resp.status_code, resp.text[:200])
-        except Exception as e:
-            logger.warning("Gemini request failed for model %s: %s", model_name, e)
+                    logger.warning(
+                        "Gemini model %s returned status %d: %s",
+                        model_name,
+                        resp.status_code,
+                        resp.text[:180],
+                    )
+            except Exception as e:
+                logger.warning("Gemini request failed for model %s: %s", model_name, e)
 
-    return None
+    return None, None
 
 
-def _build_context(target_date: str = None) -> dict:
+def _build_context(target_date: str | None = None, planta: str | None = None) -> dict:
+    """Build operational AI context exclusively from the canonical metrics snapshot."""
     sb = get_supabase()
-    today = target_date if target_date else date.today().isoformat()
+    dt_ref, today = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    yesterday = (dt_ref - timedelta(days=1)).isoformat()
 
-    exp_resp = sb.table("expedicao_diaria").select("*").eq("data", today).execute()
-    expedicoes = exp_resp.data or []
-
-    prod_resp = (
-        sb.table("producao_diaria")
-        .select("tipo, peso_kg, turno, cliente")
-        .eq("data", today)
-        .execute()
+    snapshot = compute_operational_snapshot(
+        target_date=today,
+        planta=planta_norm,
+        include_mock=False,
     )
-    prod = prod_resp.data or []
-
-    entrada = sum(r["peso_kg"] for r in prod if r["tipo"] == "entrada")
-    saida = sum(r["peso_kg"] for r in prod if r["tipo"] == "saida")
-    eficiencia = round(saida / entrada * 100, 1) if entrada > 0 else 0
-
-    # Root Cause Analysis: Turnos e Pior Cliente
-    turnos_ef: dict = {}
-    for r in prod:
-        t = r.get("turno", "manha")
-        if t not in turnos_ef:
-            turnos_ef[t] = {"entrada": 0, "saida": 0}
-        turnos_ef[t][r["tipo"]] += r["peso_kg"]
+    resumo = snapshot["resumo"]
+    stats = snapshot["expedicao_stats"]
+    expedicoes = snapshot["expedicoes"]
+    custo_oculto = snapshot["custo_oculto"]
+    qualidade = snapshot["qualidade_dados"]
 
     turnos_res = []
-    for t, vals in turnos_ef.items():
-        ef = round(vals["saida"] / vals["entrada"] * 100, 1) if vals["entrada"] > 0 else 0
-        turnos_res.append(f"{t}: {ef}%")
+    for t_info in snapshot["por_turno"]:
+        ent_t = float(t_info.get("entrada") or 0)
+        sai_t = float(t_info.get("saida") or 0)
+        if ent_t > 0:
+            turnos_res.append(f"{t_info['turno']}: {round(sai_t / ent_t * 100.0, 1):.1f}%")
+        else:
+            turnos_res.append(f"{t_info['turno']}: sem entrada")
 
-    clientes_saida: dict = {}
-    for r in prod:
-        if r["tipo"] == "saida" and r.get("cliente"):
-            c = r["cliente"]
-            clientes_saida[c] = clientes_saida.get(c, 0) + r["peso_kg"]
+    pior_cliente = "N/A"
+    pendentes_cli = [
+        c for c in snapshot["por_cliente"] if c["peso_previsto"] > c["peso_expedido"]
+    ]
+    if pendentes_cli:
+        pendentes_cli.sort(key=lambda x: (0 if x["status"] == "atrasado" else 1, x["eficiencia"]))
+        w = pendentes_cli[0]
+        gap_cli = round(w["peso_previsto"] - w["peso_expedido"])
+        pior_cliente = (
+            f"{w['cliente']} ({w['eficiencia']:.1f}% da carga expedida, "
+            f"{gap_cli} kg pendentes, status: {w['status']})"
+        )
 
-    pior_cliente = None
-    if clientes_saida:
-        cli_efs = []
-        for exp in expedicoes:
-            c = exp["cliente"]
-            peso_prev = exp.get("peso_previsto_kg", 0) or 0
-            if peso_prev > 0:
-                peso_real = clientes_saida.get(c, 0)
-                ef = peso_real / peso_prev * 100
-                cli_efs.append(
-                    {"cliente": c, "eficiencia": ef, "gap": peso_prev - peso_real}
-                )
-        if cli_efs:
-            cli_efs.sort(key=lambda x: x["eficiencia"])
-            w = cli_efs[0]
-            pior_cliente = f"{w['cliente']} ({round(w['eficiencia'], 1)}% ef, {w['gap']}kg pendente)"
-
-    thirty_ago = (date.today() - timedelta(days=30)).isoformat()
-    rank_resp = (
+    # Ranking real de atrasos (30 dias até target_date, mesma planta, exclui mock)
+    thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
+    rank_q = (
         sb.table("expedicao_diaria")
-        .select("cliente, status")
+        .select("cliente, status, observacoes, data, planta")
         .eq("status", "atrasado")
         .gte("data", thirty_ago)
-        .execute()
+        .lte("data", today)
+        .limit(5000)
     )
-    rank_data = rank_resp.data or []
-    ranking: dict = {}
-    for r in rank_data:
+    if planta_norm:
+        rank_q = rank_q.eq("planta", planta_norm)
+    rank_rows = [r for r in (rank_q.execute().data or []) if not is_mock_expedicao_row(r)]
+    ranking: dict[str, int] = {}
+    for r in rank_rows:
         ranking[r["cliente"]] = ranking.get(r["cliente"], 0) + 1
     ranking_sorted = sorted(ranking.items(), key=lambda x: x[1], reverse=True)[:5]
 
-    stats = {
-        "total": len(expedicoes),
-        "concluidos": sum(1 for e in expedicoes if e["status"] == "concluido"),
-        "atrasados": sum(1 for e in expedicoes if e["status"] == "atrasado"),
-        "proximos": sum(1 for e in expedicoes if e["status"] == "proximo"),
-        "no_prazo": sum(1 for e in expedicoes if e["status"] in ("no_prazo", "pendente")),
-    }
+    # Estoque real (filtrado por planta se especificado)
+    est_q = sb.table("estoque").select("produto, categoria, quantidade, unidade, estoque_minimo, planta")
+    if planta_norm:
+        est_q = est_q.eq("planta", planta_norm)
+    estoque_rows = est_q.execute().data or []
+    estoque_criticos = []
+    estoque_baixos = []
+    for item in estoque_rows:
+        qtd = float(item.get("quantidade") or 0)
+        minimo = float(item.get("estoque_minimo") or 0)
+        st = status_estoque(qtd, minimo)
+        desc = f"{item['produto']} ({qtd:g}/{minimo:g} {item['unidade']})"
+        if st == "critico":
+            estoque_criticos.append(desc)
+        elif st == "baixo":
+            estoque_baixos.append(desc)
 
-    # Fetch yesterday's context
-    try:
-        dt_today = datetime.fromisoformat(today[:10])
-    except ValueError:
-        dt_today = datetime.now()
-        
-    yesterday = (dt_today - timedelta(days=1)).date().isoformat()
-    
-    exp_ontem_resp = sb.table("expedicao_diaria").select("status").eq("data", yesterday).execute()
-    prod_ontem_resp = sb.table("producao_diaria").select("tipo, peso_kg").eq("data", yesterday).execute()
-    
-    prod_ontem = prod_ontem_resp.data or []
-    ent_ontem = sum(r["peso_kg"] for r in prod_ontem if r["tipo"] == "entrada")
-    sai_ontem = sum(r["peso_kg"] for r in prod_ontem if r["tipo"] == "saida")
-    eficiencia_ontem = round(sai_ontem / ent_ontem * 100, 1) if ent_ontem > 0 else 0
-
-    exp_ontem = exp_ontem_resp.data or []
-    stats_ontem = {
-        "total": len(exp_ontem),
-        "concluidos": sum(1 for e in exp_ontem if e["status"] == "concluido"),
-        "atrasados": sum(1 for e in exp_ontem if e["status"] == "atrasado"),
-    }
+    tend_7d = snapshot["tendencia_7d"]
+    ontem_point = next((d for d in tend_7d if d["data"] == yesterday), None)
+    eficiencia_ontem = ontem_point["eficiencia"] if (ontem_point and ontem_point.get("has_data")) else None
 
     return {
         "today": today,
         "yesterday": yesterday,
+        "planta": planta_norm or "TODAS",
+        "snapshot": snapshot,
+        "resumo": resumo,
         "expedicoes": expedicoes,
         "stats": stats,
+        "entrada": resumo["entrada_total"],
+        "saida": resumo["saida_total"],
+        "pendente": resumo["pendente"],
+        "eficiencia_disponivel": resumo["eficiencia_disponivel"],
+        "eficiencia_pct": resumo["eficiencia_pct"],
+        "eficiencia": resumo["eficiencia"],
+        "debito_d1_kg": resumo["debito_d1_kg"],
+        "debito_d1_pcs": resumo["debito_d1_pcs"],
+        "penalidade_d1_pct": resumo["penalidade_d1_pct"],
+        "eficiencia_ajustada_d1_estimada": resumo["eficiencia_ajustada_d1_estimada"],
         "eficiencia_ontem": eficiencia_ontem,
-        "stats_ontem": stats_ontem,
-        "entrada": entrada,
-        "saida": saida,
-        "eficiencia": eficiencia,
-        "turnos": ", ".join(turnos_res) if turnos_res else "N/A",
-        "pior_cliente": pior_cliente or "N/A",
+        "custo_oculto": custo_oculto,
+        "qualidade_dados": qualidade,
+        "estoque_criticos": estoque_criticos,
+        "estoque_baixos": estoque_baixos,
+        "turnos": ", ".join(turnos_res) if turnos_res else "Sem apontamentos por turno",
+        "pior_cliente": pior_cliente,
         "ranking": ranking_sorted,
     }
+
+
+def _canonical_ef_label(ctx: dict) -> str:
+    if ctx["eficiencia_disponivel"] and ctx["eficiencia_pct"] is not None:
+        return f"{ctx['eficiencia_pct']:.1f}%"
+    return "indisponível"
+
+
+def _canonical_header_line(ctx: dict) -> str:
+    ef_label = _canonical_ef_label(ctx)
+    s = ctx["stats"]
+    return (
+        f"📌 **Indicadores Canônicos ({ctx['today']} • Planta: {ctx['planta']}):** "
+        f"Eficiência da Planta **{ef_label}** | "
+        f"Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg | "
+        f"Cargas concluídas: {s['concluidos']}/{s['total']}."
+    )
+
+
+def _ensure_ai_consistency(text: str, ctx: dict) -> str:
+    """Guarantee that external LLM output always cites exact canonical efficiency and period."""
+    ef_label = _canonical_ef_label(ctx)
+    has_date = ctx["today"] in text
+    has_ef = (
+        ef_label in text
+        if ctx["eficiencia_disponivel"]
+        else ("indisponível" in text.lower() or "sem apontamento" in text.lower() or "sem dados" in text.lower())
+    )
+    if has_date and has_ef:
+        return text
+    return f"{_canonical_header_line(ctx)}\n\n{text}"
+
+
+def _quality_note(ctx: dict) -> str:
+    q = ctx["qualidade_dados"]
+    notes = []
+    if q["registros_mock_producao_ignorados"] > 0 or q["registros_mock_expedicao_ignorados"] > 0:
+        notes.append(
+            f"Registros demonstrativos (`mock`) excluídos dos KPIs reais: "
+            f"{q['registros_mock_producao_ignorados']} em produção e "
+            f"{q['registros_mock_expedicao_ignorados']} em expedição."
+        )
+    if q["dados_parciais"]:
+        notes.append("Dados parciais identificados para o período (verifique entradas e saídas).")
+    if not notes:
+        return ""
+    return "ℹ️ **Qualidade dos Dados:** " + " ".join(notes)
 
 
 def _smart_insights(ctx: dict) -> str:
     insights = []
     s = ctx["stats"]
-    ef = ctx["eficiencia"]
+    ef_label = _canonical_ef_label(ctx)
 
-    # ── Section 1: Efficiency Overview ──
-    if ef >= 94:
+    # ── 1: Eficiência Oficial da Planta (fonte canônica) ──
+    if ctx["eficiencia_disponivel"] and ctx["eficiencia_pct"] is not None:
+        ef = ctx["eficiencia_pct"]
+        status_txt = "Meta de 94% atingida!" if ef >= 94 else "Abaixo da meta de 94%"
+        icon = "✅" if ef >= 94 else "⚠️"
+        gap_txt = ""
+        if ef < 94:
+            gap_kg = max(0.0, ctx["entrada"] * 0.94 - ctx["saida"])
+            gap_txt = f"\nFaltam **{gap_kg:.0f} kg** expedidos para atingir 94%."
+        d1_txt = ""
+        if ctx["debito_d1_kg"] > 0:
+            d1_txt = (
+                f"\n*Estimativa de passivo D-1:* {ctx['debito_d1_kg']:.1f} kg "
+                f"(~{ctx['debito_d1_pcs']} peças estimadas a 0,45 kg/peça; "
+                f"eficiência ajustada estimada: {ctx['eficiencia_ajustada_d1_estimada']:.1f}%)."
+            )
         insights.append(
-            f"✅ **Eficiência da Planta: {ef}%** — Meta de 94% atingida!\n"
-            f"A planta está operando acima do esperado. "
-            f"Entrada de {ctx['entrada']:.0f}kg com saída de {ctx['saida']:.0f}kg. "
-            f"Eficiência por turno: {ctx['turnos']}."
-        )
-    elif ef > 0:
-        gap_kg = ctx["entrada"] - ctx["saida"]
-        insights.append(
-            f"⚠️ **Eficiência da Planta: {ef}%** — Abaixo da meta de 94%\n"
-            f"Ainda faltam **{gap_kg:.0f}kg** para atingir a meta. "
-            f"Entrada: {ctx['entrada']:.0f}kg | Saída: {ctx['saida']:.0f}kg.\n"
-            f"Eficiência por turno: **{ctx['turnos']}**.\n"
-            f"Principal ofensor (gargalo): **{ctx['pior_cliente']}**."
+            f"{icon} **Eficiência da Planta ({ctx['today']} • Planta: {ctx['planta']}): {ef_label}** — {status_txt}\n"
+            f"Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg | "
+            f"Pendente: {ctx['pendente']:.1f} kg.\n"
+            f"Turnos: {ctx['turnos']}.{gap_txt}{d1_txt}"
         )
     else:
         insights.append(
-            "📊 **Eficiência:** Ainda não há dados de produção registrados para hoje.\n"
-            "Os dados aparecerão automaticamente conforme a operação registrar entradas e saídas."
+            f"📊 **Eficiência da Planta ({ctx['today']} • Planta: {ctx['planta']}): indisponível**\n"
+            f"Sem apontamentos reais de entrada em `producao_diaria` para esta data/planta. "
+            f"Saída registrada: {ctx['saida']:.1f} kg."
         )
 
-    # ── Section 2: Expedition Status ──
+    # ── 2: Saúde das Expedições ──
     if s["total"] > 0:
-        pct = round(s["concluidos"] / s["total"] * 100)
+        pct_txt = f"{s['andamento_pct']:.1f}%" if s["andamento_pct"] is not None else "indisponível"
+        sla_txt = f"{s['sla_dia_pct']:.1f}%" if s["sla_dia_pct"] is not None else "indisponível"
         insights.append(
-            f"🚚 **Expedição do Dia: {pct}% concluída** — {s['concluidos']}/{s['total']} clientes\n"
-            f"• 🟢 No prazo: {s['no_prazo']} | 🟡 Próximos: {s['proximos']} | "
+            f"🚚 **Expedição ({ctx['today']}): {pct_txt} concluída** ({s['concluidos']}/{s['total']} cargas | SLA do dia: {sla_txt})\n"
+            f"• 🟢 No prazo: {s['no_prazo']} | 🟡 Próximos (≤30min): {s['proximos']} | "
             f"🔴 Atrasados: {s['atrasados']} | ✅ Concluídos: {s['concluidos']}"
         )
     else:
         insights.append(
-            "🚚 **Expedição:** Nenhuma expedição programada para esta data.\n"
-            "Verifique se os dados foram importados corretamente via planilha Excel."
+            f"🚚 **Expedição ({ctx['today']}):** Nenhuma expedição real programada para esta data/planta."
         )
 
-    # ── Section 3: Critical Alerts ──
+    # ── 3: Alertas Críticos & Estimativa Financeira ──
     if s["atrasados"] > 0:
         nomes = [e["cliente"] for e in ctx["expedicoes"] if e["status"] == "atrasado"]
+        co = ctx["custo_oculto"]
         insights.append(
-            f"🔴 **ALERTA: {s['atrasados']} expedição(ões) atrasada(s)**\n"
-            f"Clientes afetados: **{', '.join(nomes)}**.\n"
-            f"Recomendação: Priorize essas expedições imediatamente e notifique o responsável pelo transporte."
+            f"🔴 **Risco de SLA: {s['atrasados']} carga(s) atrasada(s)** ({', '.join(nomes[:4])})\n"
+            f"*Estimativa paramétrica de custo oculto (30d):* **R$ {co['total_mensal']:,.2f}** "
+            f"(economia estimada de **R$ {co['economia_mensal_planta']:,.2f}/mês**)."
         )
 
-    if s["proximos"] > 0:
-        nomes = [e["cliente"] for e in ctx["expedicoes"] if e["status"] == "proximo"]
+    # ── 4: Estoque Crítico ──
+    if ctx["estoque_criticos"] or ctx["estoque_baixos"]:
+        itens_alerta = (ctx["estoque_criticos"] + ctx["estoque_baixos"])[:3]
         insights.append(
-            f"⏰ **ATENÇÃO: {s['proximos']} próximo(s) do horário limite**\n"
-            f"Clientes: **{', '.join(nomes)}**.\n"
-            f"Ação sugerida: Agilize o carregamento para evitar que entrem em atraso."
+            f"📦 **Estoque ({len(ctx['estoque_criticos'])} crítico(s), {len(ctx['estoque_baixos'])} baixo(s)):**\n"
+            f"Itens para atenção: **{'; '.join(itens_alerta)}**."
         )
 
-    # ── Section 4: 30-Day Trend Analysis ──
-    if ctx["ranking"]:
-        ranking_lines = [f"  {i+1}. **{c}** — {n} atraso(s)" for i, (c, n) in enumerate(ctx["ranking"])]
-        top = ctx["ranking"][0]
-        insights.append(
-            f"📈 **Análise de Tendência (30 dias):**\n"
-            f"Os clientes com maior histórico de atrasos são:\n" +
-            "\n".join(ranking_lines) +
-            f"\n\nO cliente **{top[0]}** lidera com **{top[1]} ocorrências**. "
-            f"Considere revisar o horário planejado ou adiantar a produção deste cliente."
-        )
-    else:
-        insights.append(
-            "📈 **Histórico (30 dias):** Nenhum atraso registrado no último mês. Excelente!"
-        )
-
-    # ── Section 5: Predictions ──
-    if s["proximos"] >= 2:
-        insights.append(
-            "🔮 **Predição IA:** Com base nos dados atuais, há alta probabilidade de novos atrasos nas próximas horas.\n"
-            f"Motivo: {s['proximos']} expedições próximas do limite simultaneamente geram risco de cascata operacional."
-        )
-    elif pct == 100 if s["total"] > 0 else False:
-        insights.append(
-            "🏆 **Parabéns! 100% das expedições concluídas!**\n"
-            "A operação do dia foi encerrada com sucesso. Todos os clientes atendidos dentro do planejamento."
-        )
+    # ── 5: Transparência sobre mock / dados parciais ──
+    q_note = _quality_note(ctx)
+    if q_note:
+        insights.append(q_note)
 
     return "\n\n".join(insights)
 
 
 def _smart_answer(question: str, ctx: dict) -> str:
     q = question.lower()
+    s = ctx["stats"]
+    co = ctx["custo_oculto"]
+    ef_label = _canonical_ef_label(ctx)
+    action_tag = "\n\n[ACTION:ALERT_WHATSAPP]" if s["atrasados"] > 0 else ""
 
-    if "eficiên" in q or "eficien" in q:
+    if "rfid" in q or "peça" in q or "peca" in q:
         return (
-            f"📊 **Eficiência atual: {ctx['eficiencia']}%**\n\n"
-            f"• Entrada: {ctx['entrada']:.0f} kg\n"
-            f"• Saída: {ctx['saida']:.0f} kg\n"
-            f"• Meta: 94% {'✅' if ctx['eficiencia'] >= 94 else '⚠️'}"
+            f"📡 **Rastreabilidade RFID ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
+            f"No momento **não há tabela ou view de leituras RFID configurada no Supabase/API**. "
+            f"Portanto, os contadores de peças por etapa (recepção, lavagem, secagem, dobragem e disponível) estão indisponíveis.\n\n"
+            f"Para referência, existem **{s['total']} carga(s) real(is)** em `expedicao_diaria` ({s['concluidos']} concluída(s)) e "
+            f"Eficiência da Planta **{ef_label}**."
         )
 
-    if "atraso" in q or "atrasado" in q:
+    if "oee" in q or "máquina" in q or "maquina" in q or "calandra" in q or "manutenção" in q:
+        return (
+            f"⚙️ **OEE & Maquinário Industrial ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
+            f"No momento **não há telemetria real de OEE ou status de máquinas integrada no Supabase/API**. "
+            f"Não são exibidos índices simulados como se fossem reais.\n\n"
+            f"Indicador oficial disponível hoje: **Eficiência da Planta: {ef_label}** "
+            f"(Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg)."
+        )
+
+    if "d-1" in q or "debito" in q or "débito" in q or "herdada" in q:
+        if ctx["debito_d1_kg"] <= 0:
+            return (
+                f"📉 **Passivo D-1 ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
+                f"Não há saldo não expedido de D-1 registrado em `producao_diaria` real para **{ctx['yesterday']}**.\n"
+                f"• **Eficiência oficial da planta hoje ({ctx['today']}):** **{ef_label}**."
+            )
+        return (
+            f"📉 **Estimativa de Passivo D-1 ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
+            f"• Saldo não expedido real em {ctx['yesterday']}: **{ctx['debito_d1_kg']:.1f} kg**\n"
+            f"• *Estimativa em peças (0,45 kg/peça):* ~{ctx['debito_d1_pcs']} peças\n"
+            f"• **Eficiência oficial da planta ({ctx['today']}):** **{ef_label}**\n"
+            f"• *Eficiência ajustada por D-1 (estimativa):* "
+            f"{ctx['eficiencia_ajustada_d1_estimada']:.1f}% (-{ctx['penalidade_d1_pct']:.1f} p.p.){action_tag}"
+        )
+
+    if "estoque" in q or "insumo" in q or "químico" in q or "quimico" in q or "falta" in q:
+        crit = ctx["estoque_criticos"]
+        baixos = ctx["estoque_baixos"]
+        return (
+            f"📦 **Raio-X de Estoque (Planta: {ctx['planta']}):**\n\n"
+            f"• 🔴 **Itens Críticos ({len(crit)}):** {', '.join(crit) if crit else 'Nenhum'}\n"
+            f"• 🟡 **Abaixo do Mínimo ({len(baixos)}):** {', '.join(baixos) if baixos else 'Nenhum'}"
+        )
+
+    if "custo" in q or "roi" in q or "econom" in q or "financeir" in q or "avulsa" in q:
+        return (
+            f"💰 **Estimativa Paramétrica de Custo Oculto & ROI (30 dias até {ctx['today']}):**\n\n"
+            f"*Atenção: os valores financeiros abaixo são estimativas paramétricas baseadas nos atrasos "
+            f"({co['atrasos_30d']}) e rotas avulsas ({co['rotas_avulsas_30d']}) reais dos últimos 30 dias.*\n\n"
+            f"• Custo Oculto Estimado (30d): **R$ {co['total_mensal']:,.2f}**\n"
+            f"• Combustível Extra Estimado: **R$ {co['combustivel_extra']:,.2f}** | "
+            f"Horas Extras Estimadas: **R$ {co['horas_extras']:,.2f}**\n"
+            f"• Economia Anual Estimada (1 Planta): **R$ {co['economia_anual_planta']:,.2f}/ano**\n"
+            f"• Projeção Estimada (15 Plantas): **R$ {co['economia_anual_regional_15_plantas']:,.2f}/ano**"
+        )
+
+    if "atraso" in q or "atrasad" in q or "pendente" in q:
         atrasados = [e for e in ctx["expedicoes"] if e["status"] == "atrasado"]
         if not atrasados:
-            return "✅ Nenhuma expedição atrasada no momento!"
-        return f"🔴 **{len(atrasados)} atrasada(s):**\n" + "\n".join(
-            f"• {e['cliente']} — previsto {e['horario_planejado']}" for e in atrasados
-        )
-
-    if "relat" in q or "resumo" in q:
-        s = ctx["stats"]
+            return (
+                f"✅ **Zero atrasos em {ctx['today']} (Planta: {ctx['planta']})!** "
+                f"Total de cargas: {s['total']} | Concluídas: {s['concluidos']} | "
+                f"Eficiência da Planta: **{ef_label}**."
+            )
         return (
-            f"📋 **Relatório do dia:**\n\n"
-            f"🚚 Expedição: {s['total']} clientes | ✅ {s['concluidos']} | 🔴 {s['atrasados']} atrasados\n\n"
-            f"🏭 Produção: {ctx['entrada']:.0f}kg entrada | {ctx['saida']:.0f}kg saída | "
-            f"Eficiência: {ctx['eficiencia']}%"
+            f"🔴 **{len(atrasados)} expedição(ões) em atraso em {ctx['today']} (Planta: {ctx['planta']}):**\n\n"
+            + "\n".join(
+                f"• **{e['cliente']}** — janela {str(e['horario_planejado'])[:5]} ({int(float(e.get('peso_previsto_kg') or 0))} kg)"
+                for e in atrasados
+            )
+            + f"\n\nEficiência oficial da planta: **{ef_label}**.{action_tag}"
         )
 
-    if "ranking" in q or "pior" in q:
-        if not ctx["ranking"]:
-            return "✅ Sem histórico de atrasos nos últimos 30 dias!"
-        return "🏆 **Ranking de atrasos (30d):**\n" + "\n".join(
-            f"{i + 1}. {c}: {n} atrasos" for i, (c, n) in enumerate(ctx["ranking"])
+    if "eficiên" in q or "eficien" in q:
+        if not ctx["eficiencia_disponivel"]:
+            return (
+                f"📊 **Eficiência da Planta ({ctx['today']} • Planta: {ctx['planta']}): indisponível**\n\n"
+                f"Não existem apontamentos reais de entrada em `producao_diaria` para este período/planta.\n"
+                f"• Saída registrada: {ctx['saida']:.1f} kg\n"
+                f"• Cargas concluídas: {s['concluidos']}/{s['total']}"
+            )
+        q_note = _quality_note(ctx)
+        return (
+            f"⚡ **Eficiência da Planta ({ctx['today']} • Planta: {ctx['planta']}): {ef_label}**\n\n"
+            f"• **Fórmula oficial:** Saída ÷ Entrada × 100 (apenas registros reais, sem `mock`)\n"
+            f"• **Entrada:** {ctx['entrada']:.1f} kg | **Saída:** {ctx['saida']:.1f} kg | **Pendente:** {ctx['pendente']:.1f} kg\n"
+            f"• **Cargas concluídas:** {s['concluidos']}/{s['total']}\n"
+            f"• **Por Turno:** {ctx['turnos']}"
+            + (f"\n\n{q_note}" if q_note else "")
         )
 
-    return _smart_insights(ctx) or "📊 Pergunte sobre: eficiência, atrasos, relatório ou ranking de clientes."
+    if "ranking" in q or "pior" in q or "gargalo" in q:
+        rank_txt = (
+            "\n".join(f"{i + 1}. **{c}** — {n} ocorrência(s)" for i, (c, n) in enumerate(ctx["ranking"]))
+            if ctx["ranking"]
+            else "Sem atrasos reais registrados nos últimos 30 dias."
+        )
+        return (
+            f"🏆 **Gargalo Atual & Ranking de Atrasos (30 dias até {ctx['today']}):**\n\n"
+            f"🎯 **Principal Gargalo Hoje:** {ctx['pior_cliente']}\n\n"
+            f"📈 **Histórico 30 dias:**\n{rank_txt}{action_tag}"
+        )
+
+    return _smart_insights(ctx) + action_tag
 
 
 @router.post("/chat")
 async def chat(body: AIQuestion):
-    """Chat com IA sobre dados operacionais."""
-    ctx = _build_context(body.date)
+    """Chat operacional 360° grounded strictly on canonical backend snapshot."""
+    ctx = _build_context(target_date=body.date, planta=body.planta)
     s = ctx["stats"]
-    s_ontem = ctx["stats_ontem"]
+    co = ctx["custo_oculto"]
+    ef_label = _canonical_ef_label(ctx)
+    ontem_txt = f"{ctx['eficiencia_ontem']:.1f}%" if ctx["eficiencia_ontem"] is not None else "indisponível"
+    q = ctx["qualidade_dados"]
 
-    prompt = f"""Você é um analista de operações industrial (Copiloto) especializado em logística e produção na lavanderia industrial Elis.
-Responda em português brasileiro, de forma direta, analítica e objetiva. Use emojis para formatar e não gere introduções muito longas.
+    prompt = f"""Você é o Copiloto Operacional do sistema Dataelytics Elis.
+Responda em português brasileiro, de forma direta e estruturada em parágrafos curtos separados por linha em branco.
 
-DADOS OPERACIONAIS DE HOJE ({ctx['today']}):
-- Expedições: {s['total']} caminhões no total. {s['concluidos']} concluídos, {s['atrasados']} atrasados, {s['proximos']} próximos do limite de horário.
-- Eficiência Global da Fábrica: {ctx['eficiencia']}% (Total de roupas processadas: {ctx['entrada']:.0f}kg, expedidas: {ctx['saida']:.0f}kg). Meta: 94%.
-- Eficiência por Turno: {ctx['turnos']}
-- Principal Ofensor (Gargalo/Maior volume pendente): {ctx['pior_cliente']}
-- Top clientes com problemas no mês (30d): {', '.join(f'{c} ({n}x)' for c, n in ctx['ranking'])}
+DADOS CANÔNICOS OFICIAIS (período: {ctx['today']} | planta: {ctx['planta']} | registros mock excluídos):
+- Eficiência da Planta (única fonte oficial = Saída ÷ Entrada × 100): {ef_label} (Meta: ≥ 94%). Ontem ({ctx['yesterday']}): {ontem_txt}.
+- Entrada real: {ctx['entrada']:.1f} kg | Saída real: {ctx['saida']:.1f} kg | Pendente: {ctx['pendente']:.1f} kg.
+- Expedições reais: {s['total']} cargas | {s['concluidos']} concluídas | {s['atrasados']} atrasadas | {s['proximos']} próximas (≤30min) | {s['no_prazo']} no prazo.
+- Turnos: {ctx['turnos']}.
+- Principal gargalo: {ctx['pior_cliente']}.
+- Top atrasos (30 dias reais): {', '.join(f'{c} ({n}x)' for c, n in ctx['ranking']) or 'Nenhum'}.
+- Estoque crítico ({len(ctx['estoque_criticos'])}): {'; '.join(ctx['estoque_criticos']) or 'Nenhum'}.
+- Estoque baixo ({len(ctx['estoque_baixos'])}): {'; '.join(ctx['estoque_baixos']) or 'Nenhum'}.
+- Registros demonstrativos (mock) ignorados: {q['registros_mock_producao_ignorados']} produção, {q['registros_mock_expedicao_ignorados']} expedição.
+- Dados parciais: {'Sim' if q['dados_parciais'] else 'Não'}.
+- Telemetria RFID / OEE de máquinas / GPS de frota: INDISPONÍVEL (não integrada no Supabase). NUNCA invente números de peças RFID, OEE ou km.
+- Custo Oculto (30d, ESTIMATIVA PARAMÉTRICA): R$ {co['total_mensal']:.2f} ({co['atrasos_30d']} atrasos, {co['rotas_avulsas_30d']} rotas avulsas).
 
-DADOS DE ONTEM ({ctx['yesterday']}):
-- Eficiência Global: {ctx['eficiencia_ontem']}%
-- Expedições: {s_ontem['total']} total, {s_ontem['concluidos']} concluídos, {s_ontem['atrasados']} atrasados.
+REGRAS OBRIGATÓRIAS:
+1. NUNCA recalcule ou invente números. Cite exatamente a data {ctx['today']} e a Eficiência da Planta: {ef_label}.
+2. Diferencie claramente dados reais de estimativas paramétricas (custo oculto, peças D-1). Se faltarem dados, diga explicitamente "indisponível".
+3. Nunca chame dados demonstrativos (mock) de "reais".
+4. Se houver expedições atrasadas ({s['atrasados']} > 0) e a resposta envolver atrasos ou resumo, inclua [ACTION:ALERT_WHATSAPP] na última linha.
 
-INSTRUÇÕES DO SISTEMA:
-1. Se a eficiência estiver abaixo de 94%, seja crítico. Identifique o gargalo (pior cliente ou turno ruim) e sugira ações práticas (ex: "Acionar manutenção", "Alocar mais pessoas no acabamento").
-2. Se houver atrasos de expedição e você sugerir alertar clientes/gestores, coloque OBRIGATORIAMENTE a tag [ACTION:ALERT_WHATSAPP] em uma linha isolada no final da resposta. O frontend usará isso para criar um botão de disparo automático.
-3. Se a pergunta for fora de contexto, redirecione educadamente para a operação.
-
-PERGUNTA DO USUÁRIO: {body.message}
+PERGUNTA: {body.message}
 """
-    ai_text = await _call_gemini_api(prompt)
+    ai_text, used_model = await _call_gemini_api(prompt)
     if ai_text:
-        return {"success": True, "data": {"answer": ai_text, "source": "gemini"}}
+        final_text = _ensure_ai_consistency(ai_text, ctx)
+        return {
+            "success": True,
+            "data": {
+                "answer": final_text,
+                "source": "gemini",
+                "model": used_model,
+                "data_referencia": ctx["today"],
+                "planta": ctx["planta"],
+                "eficiencia_pct": ctx["eficiencia_pct"],
+                "eficiencia_disponivel": ctx["eficiencia_disponivel"],
+                "qualidade_dados": q,
+            },
+        }
 
     answer = _smart_answer(body.message, ctx)
-    return {"success": True, "data": {"answer": answer, "source": "smart"}}
+    return {
+        "success": True,
+        "data": {
+            "answer": answer,
+            "source": "smart",
+            "model": "deterministic-canonical",
+            "data_referencia": ctx["today"],
+            "planta": ctx["planta"],
+            "eficiencia_pct": ctx["eficiencia_pct"],
+            "eficiencia_disponivel": ctx["eficiencia_disponivel"],
+            "qualidade_dados": q,
+        },
+    }
 
 
 @router.get("/insights")
-async def get_insights(date: str = None):
-    """Insights automáticos do dia."""
-    ctx = _build_context(date)
-    insights_text = _smart_insights(ctx) # Fallback padrão
-    
+async def get_insights(date: str | None = None, planta: str | None = None):
+    """Insights automáticos do dia a partir da fonte canônica."""
+    ctx = _build_context(target_date=date, planta=planta)
+    insights_text = _smart_insights(ctx)
     s = ctx["stats"]
-    prompt = f"""Atue como um Especialista de Dados Industriais da Elis. 
-Faça uma análise rápida e impactante dos dados operacionais de hoje ({ctx['today']}).
-Seja direto, profissional e use emojis.
-Divida em 3 curtos tópicos: 1. Status da Produção/Eficiência, 2. Saúde das Expedições (Atrasos), 3. Recomendação de Foco imediato.
+    co = ctx["custo_oculto"]
+    ef_label = _canonical_ef_label(ctx)
+    q = ctx["qualidade_dados"]
 
-DADOS REAIS LIDOS DO SISTEMA AGORA:
-- Expedição: {s['atrasados']} atrasos, {s['proximos']} próximos de atrasar. {s['concluidos']}/{s['total']} concluídos.
-- Produção Eficiência: {ctx['eficiencia']}% (Entrada: {ctx['entrada']}kg, Saída: {ctx['saida']}kg). Meta é 94%.
-- Pior ofensor: {ctx['pior_cliente']}
+    prompt = f"""Atue como Analista de Operações da Elis (planta: {ctx['planta']}, data: {ctx['today']}).
+Gere 3 blocos curtos separados por linha em branco (sem introdução), usando emojis e **negrito**:
+1. ⚡ **Eficiência da Planta** (valor oficial exato: {ef_label} | Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg).
+2. 🚚 **SLA & Estoque** ({s['concluidos']}/{s['total']} concluídas, {s['atrasados']} atrasos; estoque crítico: {', '.join(ctx['estoque_criticos'][:2]) or 'nenhum'}).
+3. 💰 **Ação Recomendada & Qualidade** (cite estimativa paramétrica de custo oculto R$ {co['total_mensal']:.2f}/30d e avise se houver dados parciais/mock ignorados: {q['registros_mock_producao_ignorados']} prod / {q['registros_mock_expedicao_ignorados']} exp).
+Nunca invente OEE, RFID ou números diferentes."""
 
-Gere os insights executivos agora:"""
-
-    ai_text = await _call_gemini_api(prompt)
+    ai_text, used_model = await _call_gemini_api(prompt)
     if ai_text:
-        insights_text = ai_text
+        insights_text = _ensure_ai_consistency(ai_text, ctx)
 
     return {
         "success": True,
         "data": {
             "insights": insights_text,
-            "context": ctx["stats"],
+            "context": s,
+            "data_referencia": ctx["today"],
+            "planta": ctx["planta"],
             "eficiencia": ctx["eficiencia"],
+            "eficiencia_pct": ctx["eficiencia_pct"],
+            "eficiencia_disponivel": ctx["eficiencia_disponivel"],
+            "qualidade_dados": q,
+            "model": used_model or "deterministic-canonical",
         },
     }
 
 
 @router.post("/relatorio-dia")
-async def relatorio_dia():
-    """Relatório executivo do dia."""
+async def relatorio_dia(
+    date: str | None = Query(default=None),
+    planta: str | None = Query(default=None),
+):
+    """Relatório executivo completo do dia a partir da fonte canônica."""
     body = AIQuestion(
-        message="Gere um relatório executivo completo do dia com resumo de expedição, eficiência, pontos de atenção e recomendações."
+        message="Gere um relatório executivo completo do dia com Eficiência da Planta, expedições críticas, alertas de estoque, estimativa de custo oculto e qualidade dos dados.",
+        date=date,
+        planta=planta,
     )
     return await chat(body)
-
