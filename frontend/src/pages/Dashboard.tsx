@@ -1,8 +1,5 @@
 import { useExpedicao, useProducao } from '../hooks/useData'
-import { apiFetch } from '../lib/supabase'
-import { buildOperationalQuery, createRequestGuard, formatCanonicalEfficiency } from '../lib/requestGuard'
-import { exportToPDF } from '../lib/exportUtils'
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState } from 'react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts'
 import { HelpIcon } from '../components/HelpIcon'
 import DatePicker from '../components/DatePicker'
@@ -15,16 +12,12 @@ import {
   OperationalSyncBanner,
 } from '../components/OperationalLoader'
 import { useOmnichannel } from '../components/NotificationPreviewModal'
-import { useToast } from '../contexts/ToastContext'
 import { useOperational } from '../contexts/OperationalContext'
-
-function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === 'AbortError'
-}
+import { useLanguage } from '../i18n/LanguageContext'
 
 export default function Dashboard() {
   const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
-  const [escopoROI, setEscopoROI] = useState<'planta' | 'regional'>('planta')
+  const { locale, t } = useLanguage()
   const {
     expedicoes,
     stats,
@@ -32,6 +25,7 @@ export default function Dashboard() {
     refreshing: refreshingExp,
     error: errorExp,
     refetch: refetchExp,
+    updatedAt: updatedAtExp,
   } = useExpedicao(selectedDate, selectedPlantFilter)
   const {
     resumo,
@@ -43,55 +37,35 @@ export default function Dashboard() {
     refreshing: refreshingProd,
     error: errorProd,
     refetch: refetchProd,
+    updatedAt: updatedAtProd,
   } = useProducao(selectedDate, selectedPlantFilter)
-
-  const [insights, setInsights] = useState<string>('')
-  const [insightsError, setInsightsError] = useState<string | null>(null)
-  const [loadingInsights, setLoadingInsights] = useState<boolean>(true)
-  const insightsGuardRef = useRef(createRequestGuard())
 
   const [activeModal, setActiveModal] = useState<ModalVariant | null>(null)
   const { dispatchAlert, sending } = useOmnichannel()
-  const toast = useToast()
 
   const isLoading = loadingExp || loadingProd
   const isRefreshing = refreshingExp || refreshingProd
   const loadError = errorProd || errorExp
-
-  const loadInsights = useCallback(() => {
-    const token = insightsGuardRef.current.next()
-    setLoadingInsights(true)
-    setInsightsError(null)
-    const qs = buildOperationalQuery({ targetDate: selectedDate, planta: selectedPlantFilter, dateKey: 'date' })
-    apiFetch<{ data: { insights: string } }>(`/ai/insights${qs}`, { signal: token.signal })
-      .then(r => {
-        if (!token.isLatest()) return
-        setInsights(r.data.insights)
-      })
-      .catch(e => {
-        if (isAbortError(e) || !token.isLatest()) return
-        setInsights('')
-        setInsightsError(e instanceof Error ? e.message : String(e))
-      })
-      .finally(() => {
-        if (token.isLatest()) setLoadingInsights(false)
-      })
-  }, [selectedDate, selectedPlantFilter])
-
-  useEffect(() => {
-    const guard = insightsGuardRef.current
-    setInsights('')
-    loadInsights()
-    window.addEventListener('data-refresh', loadInsights)
-    return () => {
-      guard.abort()
-      window.removeEventListener('data-refresh', loadInsights)
-    }
-  }, [loadInsights])
+  const updateTimes = [updatedAtExp, updatedAtProd].filter(
+    (timestamp): timestamp is number => timestamp !== null
+  )
+  const lastUpdatedAt = updateTimes.length ? Math.min(...updateTimes) : null
+  const lastUpdatedTime = lastUpdatedAt
+    ? new Intl.DateTimeFormat(locale, {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      }).format(lastUpdatedAt)
+    : null
+  const freshnessText = loadError
+    ? `${t('dash.updateFailed')}${lastUpdatedTime ? ` · ${t('dash.updatedAt')} ${lastUpdatedTime}` : ''}`
+    : lastUpdatedTime
+    ? `${t('dash.updatedAt')} ${lastUpdatedTime}`
+    : t('dash.waitingUpdate')
 
   const hasEf = resumo.eficiencia_disponivel && resumo.eficiencia_pct !== null
   const efNum = hasEf ? (resumo.eficiencia_pct as number) : 0
-  const efLabel = formatCanonicalEfficiency(resumo.eficiencia_pct, resumo.eficiencia_disponivel)
+  const efLabel = hasEf ? `${Number(resumo.eficiencia_pct).toFixed(1)}%` : t('dash.noData')
   const efColor = !hasEf
     ? 'var(--color-text-muted)'
     : efNum >= 94
@@ -103,25 +77,27 @@ export default function Dashboard() {
       ? `${stats.andamento_pct.toFixed(1)}%`
       : stats.total > 0
       ? `${((stats.concluidos / stats.total) * 100).toFixed(1)}%`
-      : 'Sem dados'
+      : t('dash.noData')
 
   const debitoD1Kg = resumo.debito_d1_kg
   const debitoD1Pcs = resumo.debito_d1_pcs
   const penaltiEficiencia = resumo.penalidade_d1_pct
-
-  const multEscopo = escopoROI === 'regional' ? 15 : 1
-  const custoEscopoMensal = custoOculto.total_mensal * multEscopo
-  const economiaEscopoMensal = custoOculto.economia_mensal_planta * multEscopo
-  const economiaEscopoAnual =
-    escopoROI === 'regional'
-      ? custoOculto.economia_anual_regional_15_plantas || custoOculto.economia_mensal_planta * 12 * 15
-      : custoOculto.economia_anual_planta
 
   const chartData = tendencia7d.map(item => ({
     ...item,
     axisTick: item.shortDate || item.data?.slice(5, 10).split('-').reverse().join('/') || item.name,
   }))
   const daysWithData7d = chartData.filter(d => d.has_data).length
+  const pendingExpeditions = Math.max(0, stats.total - stats.concluidos)
+  const shipmentRecommendation = stats.atrasados > 0
+    ? t('dash.recommendOverdue')
+    : pendingExpeditions > 0
+    ? t('dash.recommendPending')
+    : t('dash.recommendComplete')
+  const currencyFormat = new Intl.NumberFormat(locale, { style: 'currency', currency: 'BRL', maximumFractionDigits: 2 })
+  const compactCurrencyFormat = new Intl.NumberFormat(locale, { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+  const numberFormat = new Intl.NumberFormat(locale)
+  const tonnageFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
   return (
     <div className="space-y-4 sm:space-y-6 relative" style={{ animation: 'var(--animate-in)' }} id="dashboard-view">
@@ -130,67 +106,42 @@ export default function Dashboard() {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-base sm:text-xl font-bold m-0 leading-snug" style={{ color: 'var(--color-text-primary)' }}>
-              Visão Executiva & Impacto
+              {t('dash.header')}
             </h1>
             <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              {selectedPlant.name} ({selectedPlant.uf}) • Indicadores canônicos (fonte única)
+              {selectedPlant.name} ({selectedPlant.uf}) • {t('dash.headerSub')}
             </p>
           </div>
-          <div className="shrink-0">
-            <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
-          </div>
-        </div>
-
-        {/* Action Strip */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="flex-1 sm:flex-initial grid grid-cols-2 sm:flex rounded-lg p-1 text-xs font-bold"
-            style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
-          >
-            <button
-              type="button"
-              onClick={() => setEscopoROI('planta')}
-              className="px-2.5 py-1.5 rounded-md transition-all text-center truncate"
+          <div className="shrink-0 flex items-center gap-2">
+            <DatePicker value={selectedDate} onChange={setSelectedDate} />
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[10px] font-semibold whitespace-nowrap"
               style={{
-                background: escopoROI === 'planta' ? 'var(--color-elis-teal)' : 'transparent',
-                color: escopoROI === 'planta' ? '#fff' : 'var(--color-text-secondary)',
+                background: 'var(--color-surface-2)',
+                border: '1px solid var(--border-subtle)',
+                color: loadError ? 'var(--color-status-danger)' : 'var(--color-text-muted)',
               }}
+              title={isRefreshing ? t('dash.updating') : freshnessText}
+              aria-label={isRefreshing ? t('dash.updating') : freshnessText}
             >
-              🏭 {selectedPlant.name}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEscopoROI('regional')}
-              className="px-2.5 py-1.5 rounded-md transition-all text-center truncate"
-              style={{
-                background: escopoROI === 'regional' ? 'var(--color-elis-teal)' : 'transparent',
-                color: escopoROI === 'regional' ? '#fff' : 'var(--color-text-secondary)',
-              }}
-              title="Projeção estimada escalada para 15 unidades da Regional CNN"
-            >
-              🌎 Regional (15x est.)
-            </button>
+              {isRefreshing ? (
+                <span
+                  className="h-2.5 w-2.5 rounded-full border-2 border-t-transparent animate-spin"
+                  style={{ borderColor: 'var(--color-elis-teal)', borderTopColor: 'transparent' }}
+                />
+              ) : (
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ background: loadError ? 'var(--color-status-danger)' : 'var(--color-status-ok)' }}
+                />
+              )}
+              <span>{freshnessText}</span>
+            </span>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              exportToPDF('dashboard-view', `relatorio_executivo_elis_${selectedDate || 'hoje'}.pdf`)
-              toast.info('Gerando PDF Executivo', 'O download iniciará em instantes.')
-            }}
-            className="hidden sm:flex px-3 py-2 rounded-lg text-xs font-semibold transition-transform hover:scale-105 items-center gap-1.5 whitespace-nowrap"
-            style={{
-              background: 'var(--color-surface-2)',
-              color: 'var(--color-text-secondary)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            📄 Exportar PDF
-          </button>
         </div>
       </div>
 
-      <OperationalSyncBanner loading={isLoading} refreshing={isRefreshing} moduleName="o Dashboard Executivo" />
+      <OperationalSyncBanner loading={isLoading} moduleName="o Dashboard Executivo" />
 
       <OperationalErrorAlert
         error={loadError}
@@ -198,7 +149,6 @@ export default function Dashboard() {
         onRetry={() => {
           refetchExp()
           refetchProd()
-          loadInsights()
         }}
       />
 
@@ -216,15 +166,15 @@ export default function Dashboard() {
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                   <div>
                     <h2 className="text-red-400 font-bold text-xs sm:text-sm inline-flex flex-wrap items-center m-0 leading-snug">
-                      <span>Passivo D-1 (Estimativa de Carga Herdada)</span>
-                      <HelpIcon text="Saldo não expedido de ontem (D-1) em producao_diaria real. A contagem em peças usa estimativa de 0,45 kg/peça e não altera a Eficiência Oficial da Planta (Saída ÷ Entrada)." />
+                      <span>{t('dash.d1Title')}</span>
+                      <HelpIcon text={t('dash.d1Help')} />
                     </h2>
                     <p className="text-red-400/85 text-xs mt-1 leading-relaxed max-w-3xl">
-                      Saldo real de D-1: <strong>{debitoD1Kg.toLocaleString('pt-BR')} kg</strong>{' '}
-                      (~{debitoD1Pcs.toLocaleString('pt-BR')} peças estimadas a 0,45 kg/peça).
+                      {t('dash.previousDayBalance')}: <strong>{numberFormat.format(debitoD1Kg)} kg</strong>{' '}
+                      (~{numberFormat.format(debitoD1Pcs)} {t('dash.estimatedPieces')}).
                       {hasEf && penaltiEficiencia > 0 && (
                         <>
-                          {' '}Eficiência ajustada estimada:{' '}
+                          {' '}{t('dash.adjustedEfficiency')}:{' '}
                           <strong>{resumo.eficiencia_ajustada_d1_estimada?.toFixed(1)}%</strong> (-{penaltiEficiencia.toFixed(1)} p.p.).
                         </>
                       )}
@@ -252,7 +202,7 @@ export default function Dashboard() {
                     style={{ background: '#25D366', color: 'white' }}
                   >
                     <span>📲</span>
-                    {sending ? 'Registrando...' : 'Notificar Gestão'}
+                    {sending ? t('common.loading') : t('dash.notifyMgmt')}
                   </button>
                 </div>
               </div>
@@ -262,40 +212,40 @@ export default function Dashboard() {
           {/* KPI Row */}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
             <KPICard
-              label="Andamento Doca"
+              label={t('dash.kpiProgress')}
               value={andamentoPct}
-              sub={`${stats.concluidos} de ${stats.total} rotas`}
+              sub={`${numberFormat.format(stats.concluidos)} ${t('dash.completedOfTotal')} ${numberFormat.format(stats.total)} ${t('dash.routes')}`}
               icon="🚀"
               variant={stats.total > 0 && stats.concluidos === stats.total ? 'success' : 'info'}
               onClick={() => setActiveModal('andamento')}
             />
             <KPICard
-              label="Cargas Previstas"
+              label={t('dash.kpiPlanned')}
               value={stats.total}
-              sub={`${(stats.peso_previsto_total / 1000).toFixed(1)}t programadas`}
+              sub={`${tonnageFormat.format(stats.peso_previsto_total / 1000)} t ${t('dash.scheduled')}`}
               icon="📋"
               onClick={() => setActiveModal('total')}
             />
             <KPICard
-              label="Expedidas"
+              label={t('dash.kpiShipped')}
               value={stats.concluidos}
-              sub={`${(resumo.saida_total / 1000).toFixed(1)}t em saídas`}
+              sub={`${tonnageFormat.format(resumo.saida_total / 1000)} t ${t('dash.outgoing')}`}
               icon="✅"
               variant="success"
               onClick={() => setActiveModal('expedidos')}
             />
             <KPICard
-              label="Em Atraso"
+              label={t('dash.kpiDelayed')}
               value={stats.atrasados}
-              sub={stats.atrasados > 0 ? 'Ação prioritária' : 'Zero desvios'}
+              sub={stats.atrasados > 0 ? t('dash.priorityAction') : t('dash.noDeviations')}
               icon="🔴"
               variant="danger"
               onClick={() => setActiveModal('atrasados')}
             />
             <KPICard
-              label="Eficiência da Planta"
+              label={t('dash.kpiRealEff')}
               value={efLabel}
-              sub={hasEf ? 'Meta corporativa ≥ 94%' : 'Sem entrada no dia'}
+              sub={hasEf ? t('dash.goal94') : t('dash.noEntryToday')}
               icon="⚡"
               variant={hasEf ? (efNum >= 94 ? 'success' : 'danger') : undefined}
               className="col-span-2 lg:col-span-1"
@@ -309,17 +259,17 @@ export default function Dashboard() {
               <div className="flex flex-wrap justify-between items-start sm:items-center gap-2 mb-4">
                 <div>
                   <h3 className="text-sm font-semibold flex items-center gap-2 m-0" style={{ color: 'var(--color-text-primary)' }}>
-                    📈 Tendência dos Últimos 7 Dias ({chartData.length} dias corridos)
+                    📈 {t('dash.trendTitle')} ({chartData.length} {t('dash.days')})
                   </h3>
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                    {daysWithData7d} de 7 dia(s) com apontamento de entrada • dias sem dados exibem lacuna honesta
+                    {daysWithData7d} / 7 {t('dash.daysWithInput')} • {t('dash.gapsHonest')}
                   </p>
                 </div>
                 <span
                   className="text-[10px] font-mono px-2.5 py-1 rounded-full font-bold shrink-0"
                   style={{ background: 'rgba(250, 204, 21, 0.14)', color: '#FACC15' }}
                 >
-                  Meta: 94%
+                  {t('dash.goal94')}
                 </span>
               </div>
 
@@ -330,7 +280,7 @@ export default function Dashboard() {
                 >
                   <span className="text-2xl">📭</span>
                   <p className="text-xs font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-                    Sem apontamentos de produção nos 7 dias até {selectedDate || 'hoje'}
+                    {t('dash.noProduction7d')} {selectedDate || t('common.today')}
                   </p>
                   <div className="flex flex-wrap justify-center gap-1.5 mt-1">
                     {chartData.map(d => (
@@ -375,11 +325,11 @@ export default function Dashboard() {
                         formatter={(val: any, _name, item: any) => {
                           const p = item?.payload
                           if (!p?.has_data || val === null || val === undefined) {
-                            return ['Sem apontamentos no dia', 'Eficiência']
+                            return [t('dash.noDataToday'), t('prod.efficiency')]
                           }
                           return [
-                            `${Number(val).toFixed(1)}% (${Math.round(p?.saida || 0).toLocaleString('pt-BR')} / ${Math.round(p?.entrada || 0).toLocaleString('pt-BR')} kg)`,
-                            'Eficiência',
+                            `${Number(val).toFixed(1)}% (${numberFormat.format(Math.round(p?.saida || 0))} / ${numberFormat.format(Math.round(p?.entrada || 0))} kg)`,
+                            t('prod.efficiency'),
                           ]
                         }}
                         contentStyle={{
@@ -413,28 +363,28 @@ export default function Dashboard() {
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <h3 className="text-sm font-semibold inline-flex items-center m-0" style={{ color: 'var(--color-text-primary)' }}>
-                    💰 Custo Oculto (Estimativa)
+                    💰 {t('dash.hiddenCost')}
                     <HelpIcon text="Estimativa paramétrica baseada em atrasos e rotas avulsas reais registrados nos últimos 30 dias. Valores não representam faturamento contábil auditado." />
                   </h3>
                   <span
                     className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
                     style={{ background: 'rgba(245,158,11,0.16)', color: 'var(--color-status-warning)' }}
                   >
-                    {escopoROI === 'regional' ? 'Est. 15x' : 'Est. 30d'}
+                    {t('dash.estimate30d')}
                   </span>
                 </div>
                 <p className="text-[11px] mb-3" style={{ color: 'var(--color-text-muted)' }}>
-                  {custoOculto.atrasos_30d * multEscopo} atraso(s) • {custoOculto.rotas_avulsas_30d * multEscopo} rota(s) avulsa(s) em 30d
+                  {numberFormat.format(custoOculto.atrasos_30d)} atraso(s) • {numberFormat.format(custoOculto.rotas_avulsas_30d)} rota(s) avulsa(s) • 30d
                 </p>
               </div>
 
               <div className="grid grid-cols-1 gap-2.5 mb-3">
                 <div className="bg-red-500/10 border border-red-500/25 rounded-xl p-3 text-center">
                   <span className="text-[10px] uppercase tracking-wider font-bold text-red-400">
-                    Custo Estimado (30d)
+                    {t('dash.estimatedTotal')} (30d)
                   </span>
                   <div className="text-xl sm:text-2xl font-mono font-extrabold text-red-400 mt-0.5">
-                    R$ {custoEscopoMensal.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    {currencyFormat.format(custoOculto.total_mensal)}
                   </div>
                 </div>
 
@@ -446,28 +396,28 @@ export default function Dashboard() {
                   }}
                 >
                   <span className="text-[10px] uppercase tracking-wider font-bold" style={{ color: 'var(--color-status-ok)' }}>
-                    Economia Anual Estimada
+                    {t('dash.annualSavings')}
                   </span>
                   <div className="text-lg sm:text-xl font-mono font-extrabold mt-0.5" style={{ color: 'var(--color-status-ok)' }}>
-                    R$ {economiaEscopoAnual.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}/ano
+                    {compactCurrencyFormat.format(custoOculto.economia_anual_planta)}
                   </div>
                   <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-                    (~R$ {economiaEscopoMensal.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}/mês estimados)
+                    (~{compactCurrencyFormat.format(custoOculto.economia_mensal_planta)} {t('dash.monthlyEstimate')})
                   </span>
                 </div>
               </div>
 
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between" style={{ color: 'var(--color-text-muted)' }}>
-                  <span>Combustível Extra (est.)</span>
+                  <span>{t('dash.extraFuelEstimate')}</span>
                   <span className="font-mono">
-                    R$ {(custoOculto.combustivel_extra * multEscopo).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                    {compactCurrencyFormat.format(custoOculto.combustivel_extra)}
                   </span>
                 </div>
                 <div className="flex justify-between" style={{ color: 'var(--color-text-muted)' }}>
-                  <span>Horas Extras (est.)</span>
+                  <span>{t('dash.overtimeEstimate')}</span>
                   <span className="font-mono">
-                    R$ {(custoOculto.horas_extras * multEscopo).toLocaleString('pt-BR', { maximumFractionDigits: 0 })}
+                    {compactCurrencyFormat.format(custoOculto.horas_extras)}
                   </span>
                 </div>
               </div>
@@ -478,8 +428,8 @@ export default function Dashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             <div className="lg:col-span-2 card-glass p-4 sm:p-6">
               <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-primary)' }}>
-                ⚡ Eficiência da Planta (Fonte Canônica)
-                <HelpIcon text="Fórmula oficial única: (Saída ÷ Entrada) × 100 em producao_diaria. Idêntica na Home, Dashboard, Produção, Modo TV e Copiloto IA." />
+                ⚡ {t('dash.officialEfficiency')}
+                <HelpIcon text={t('dash.efficiencyHelp')} />
               </h3>
               <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 mb-4">
                 <div>
@@ -487,14 +437,14 @@ export default function Dashboard() {
                     {efLabel}
                   </p>
                   <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-                    Meta Corporativa: ≥ 94%
+                    {t('dash.goal94')}
                   </p>
                 </div>
                 <div className="flex-1 space-y-3 min-w-0">
                   <div>
                     <div className="flex justify-between text-[11px] mb-1 font-medium">
                       <span style={{ color: 'var(--color-text-primary)' }}>
-                        Rendimento (Saída ÷ Entrada)
+                        {t('dash.officialFormula')}
                       </span>
                       <span className="font-mono font-bold" style={{ color: efColor }}>
                         {efLabel}
@@ -516,7 +466,7 @@ export default function Dashboard() {
                       <div
                         className="absolute top-0 bottom-0 flex flex-col justify-center"
                         style={{ left: '94%', zIndex: 10 }}
-                        title="Meta: 94%"
+                        title={t('dash.goal94')}
                       >
                         <div className="h-[130%] w-[3px] absolute -top-[15%] bg-yellow-400 shadow-[0_0_10px_rgba(250,204,21,0.8)] rounded-full" />
                       </div>
@@ -525,38 +475,32 @@ export default function Dashboard() {
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
-                <MiniStat label="Entrada" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
-                <MiniStat label="Saída" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
-                <MiniStat label="Saldo Planta" value={`${(resumo.pendente / 1000).toFixed(1)}t`} color="var(--color-status-warning)" />
+                <MiniStat label={t('dash.inflow')} value={`${tonnageFormat.format(resumo.entrada_total / 1000)} t`} color="var(--color-status-info)" />
+                <MiniStat label={t('dash.outflow')} value={`${tonnageFormat.format(resumo.saida_total / 1000)} t`} color="var(--color-elis-teal)" />
+                <MiniStat label={t('dash.plantBalance')} value={`${tonnageFormat.format(resumo.pendente / 1000)} t`} color="var(--color-status-warning)" />
               </div>
             </div>
 
             <div className="card-glass p-4 sm:p-6">
               <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-primary)' }}>
-                🚚 Farol da Expedição
+                🚚 {t('dash.expeditionBeacon')}
               </h3>
               <div className="space-y-3">
-                <StatRow label="No Prazo" value={stats.no_prazo} dot="ok" />
-                <StatRow label="Próximo (≤30m)" value={stats.proximos} dot="warning" />
-                <StatRow label="Atrasados" value={stats.atrasados} dot="danger" />
-                <StatRow label="Concluídos" value={stats.concluidos} dot="done" />
+                <StatRow label={t('dash.onTime')} value={stats.no_prazo} dot="ok" />
+                <StatRow label={t('dash.nearLimit')} value={stats.proximos} dot="warning" />
+                <StatRow label={t('dash.kpiDelayed')} value={stats.atrasados} dot="danger" />
+                <StatRow label={t('dash.completed')} value={stats.concluidos} dot="done" />
                 <hr className="border-white/5 my-2" />
-                <StatRow label="Total de Cargas" value={stats.total} bold />
+                <StatRow label={t('dash.totalLoads')} value={stats.total} bold />
               </div>
             </div>
           </div>
 
-          {/* AI Insights Canônico */}
+          {/* Síntese executiva a partir dos indicadores já carregados */}
           <div className="ai-panel p-4 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
               <h3 className="text-sm font-semibold flex items-center gap-2 m-0" style={{ color: 'var(--color-elis-teal)' }}>
-                🤖 Síntese Executiva IA (Fonte Canônica)
-                <span
-                  className="text-[10px] px-2 py-0.5 rounded-full font-bold"
-                  style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}
-                >
-                  {loadingInsights ? 'Analisando...' : 'Sincronizado'}
-                </span>
+                📊 {t('dash.executiveSynthesis')}
               </h3>
               <button
                 type="button"
@@ -564,65 +508,54 @@ export default function Dashboard() {
                 className="text-xs font-bold hover:underline text-left sm:text-right"
                 style={{ color: 'var(--color-elis-teal)' }}
               >
-                Abrir Copiloto Interativo →
+                {t('dash.openCopilot')}
               </button>
             </div>
-
-            {insightsError && (
-              <OperationalErrorAlert error={insightsError} onRetry={loadInsights} contextLabel="a síntese da IA" />
-            )}
-
-            {loadingInsights && !insights ? (
-              <div className="p-4 rounded-xl flex items-center gap-3 text-xs animate-pulse" style={{ background: 'var(--color-surface-2)' }}>
-                <span
-                  className="w-3.5 h-3.5 rounded-full border-2 border-t-transparent animate-spin shrink-0"
-                  style={{ borderColor: 'var(--color-elis-teal)', borderTopColor: 'transparent' }}
-                />
-                <span style={{ color: 'var(--color-text-muted)' }}>
-                  Consolidando indicadores canônicos da data selecionada...
+            <p className="text-[11px] mb-3" style={{ color: 'var(--color-text-muted)' }}>
+              {t('dash.executiveSynthesisSub')}
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              <section className="rounded-xl p-3.5" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{t('dash.officialEfficiency')}</span>
+                  <span
+                    className="text-[10px] px-2 py-0.5 rounded-full font-bold"
+                    style={{
+                      color: !hasEf ? 'var(--color-text-muted)' : efNum >= 94 ? 'var(--color-status-ok)' : 'var(--color-status-danger)',
+                      background: !hasEf ? 'var(--color-surface-3)' : efNum >= 94 ? 'rgba(16,185,129,.12)' : 'rgba(239,68,68,.12)',
+                    }}
+                  >
+                    {hasEf ? (efNum >= 94 ? t('prod.goalMet') : t('prod.belowGoal')) : t('dash.noData')}
+                  </span>
+                </div>
+                <strong className="block text-2xl font-mono mt-2" style={{ color: efColor }}>{efLabel}</strong>
+                <span className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+                  {t('dash.inputOutput')}: {numberFormat.format(resumo.entrada_total)} / {numberFormat.format(resumo.saida_total)} kg
                 </span>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {insights.split('\n\n').map((paragraph, i) => {
-                  const pText = paragraph.trim()
-                  if (!pText) return null
+              </section>
 
-                  let borderColor = 'var(--color-elis-teal)'
-                  if (pText.includes('⚠️') || pText.includes('🔴') || pText.toLowerCase().includes('atras')) {
-                    borderColor = 'var(--color-status-danger)'
-                  } else if (pText.includes('⏰') || pText.includes('📦') || pText.includes('ℹ️') || pText.toLowerCase().includes('estoque')) {
-                    borderColor = 'var(--color-status-warning)'
-                  } else if (pText.includes('💰') || pText.includes('📈')) {
-                    borderColor = 'var(--color-status-info)'
-                  }
+              <section className="rounded-xl p-3.5" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <span className="text-xs font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{t('dash.shipmentStatus')}</span>
+                <strong className="block text-2xl font-mono mt-2" style={{ color: stats.atrasados > 0 ? 'var(--color-status-danger)' : 'var(--color-text-primary)' }}>
+                  {numberFormat.format(stats.concluidos)} / {numberFormat.format(stats.total)}
+                </strong>
+                <span className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+                  {numberFormat.format(stats.atrasados)} {t('dash.overdueSummary')} · {numberFormat.format(pendingExpeditions)} {t('dash.pendingSummary')}
+                </span>
+              </section>
 
-                  return (
-                    <div
-                      key={i}
-                      className="p-3.5 rounded-lg transition-all"
-                      style={{
-                        background: 'var(--color-surface-2)',
-                        border: '1px solid var(--border-subtle)',
-                        borderLeft: `3px solid ${borderColor}`,
-                      }}
-                    >
-                      <div className="text-xs sm:text-sm leading-relaxed whitespace-pre-line" style={{ color: 'var(--color-text-secondary)' }}>
-                        {pText.split('**').map((part, j) =>
-                          j % 2 === 1 ? (
-                            <strong key={j} style={{ color: 'var(--color-text-primary)', fontWeight: 700 }}>
-                              {part}
-                            </strong>
-                          ) : (
-                            <span key={j}>{part}</span>
-                          )
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+              <section className="rounded-xl p-3.5" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <span className="text-xs font-semibold" style={{ color: 'var(--color-text-secondary)' }}>{t('dash.priorityAction')}</span>
+                <p className="text-sm font-semibold leading-relaxed mt-2 mb-0" style={{ color: stats.atrasados > 0 ? 'var(--color-status-danger)' : 'var(--color-text-primary)' }}>
+                  {stats.total > 0 ? shipmentRecommendation : t('dash.noData')}
+                </p>
+                {debitoD1Kg > 0 && (
+                  <span className="block text-[11px] mt-1.5" style={{ color: 'var(--color-status-warning)' }}>
+                    {t('dash.d1Summary')} {numberFormat.format(debitoD1Kg)} kg
+                  </span>
+                )}
+              </section>
+            </div>
           </div>
         </>
       )}
@@ -676,7 +609,7 @@ function KPICard({
         {value}
       </p>
       <span className="text-[10px] mt-1 block truncate" style={{ color: 'var(--color-text-muted)', opacity: 0.8 }}>
-        {sub || 'Toque para detalhes'}
+        {sub}
       </span>
     </div>
   )

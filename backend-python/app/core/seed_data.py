@@ -198,6 +198,7 @@ def _generate_day_payloads(current_date: date, today: date) -> tuple[list[dict],
                 "peso_expedido_kg": peso_exp,
                 "turno": turno,
                 "planta": "CNN",
+                "observacoes": "[MOCK_DEMO] Dados sintéticos gerados pela API simuladora.",
             }
         )
 
@@ -211,31 +212,26 @@ def _generate_day_payloads(current_date: date, today: date) -> tuple[list[dict],
     else:
         entrada_base = max(day_peso_expedido_total, int(day_peso_previsto_total * random.uniform(0.95, 1.06)))
 
-    entrada_manha = int(entrada_base * 0.62)
-    entrada_tarde = max(0, entrada_base - entrada_manha)
-
-    producoes.append(
-        {
-            "cliente": "Geral Planta",
-            "tipo": "entrada",
-            "peso_kg": entrada_manha,
-            "turno": "manha",
-            "data": dt_str,
-            "origem": "mock",
-            "planta": "CNN",
-        }
-    )
-    producoes.append(
-        {
-            "cliente": "Geral Planta",
-            "tipo": "entrada",
-            "peso_kg": entrada_tarde,
-            "turno": "tarde",
-            "data": dt_str,
-            "origem": "mock",
-            "planta": "CNN",
-        }
-    )
+    entrada_restante = entrada_base
+    peso_previsto_total = sum(exp["peso_previsto_kg"] for exp in expedicoes) or 1
+    for idx, exp in enumerate(expedicoes):
+        entrada_cliente = (
+            entrada_restante
+            if idx == len(expedicoes) - 1
+            else int(round(entrada_base * exp["peso_previsto_kg"] / peso_previsto_total))
+        )
+        entrada_restante -= entrada_cliente
+        producoes.append(
+            {
+                "cliente": exp["cliente"],
+                "tipo": "entrada",
+                "peso_kg": entrada_cliente,
+                "turno": exp["turno"],
+                "data": dt_str,
+                "origem": "mock",
+                "planta": "CNN",
+            }
+        )
 
     for exp in expedicoes:
         if exp["status"] == "concluido" and exp["peso_expedido_kg"] > 0:

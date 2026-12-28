@@ -43,11 +43,11 @@ async def _call_gemini_api(prompt: str) -> tuple[str | None, str | None]:
 
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"maxOutputTokens": 900},
+        "generationConfig": {"maxOutputTokens": 600},
     }
 
     verify_ssl = os.getenv("DISABLE_SSL_VERIFY", "false").lower() != "true"
-    timeout_cfg = httpx.Timeout(8.0, connect=3.0)
+    timeout_cfg = httpx.Timeout(5.0, connect=2.0)
 
     async with httpx.AsyncClient(verify=verify_ssl, timeout=timeout_cfg) as client:
         for model_name in models:
@@ -62,15 +62,24 @@ async def _call_gemini_api(prompt: str) -> tuple[str | None, str | None]:
                         texts = [p["text"] for p in parts if "text" in p]
                         if texts:
                             return "".join(texts).strip(), model_name
-                else:
+                elif resp.status_code in (400, 404):
                     logger.warning(
                         "Gemini model %s returned status %d: %s",
                         model_name,
                         resp.status_code,
                         resp.text[:180],
                     )
-            except Exception as e:
+                    continue
+                else:
+                    logger.warning(
+                        "Gemini model %s returned status %d; using deterministic fallback",
+                        model_name,
+                        resp.status_code,
+                    )
+                    break
+            except (httpx.TimeoutException, httpx.TransportError) as e:
                 logger.warning("Gemini request failed for model %s: %s", model_name, e)
+                break
 
     return None, None
 
@@ -108,12 +117,22 @@ def _build_context(target_date: str | None = None, planta: str | None = None) ->
         c for c in snapshot["por_cliente"] if c["peso_previsto"] > c["peso_expedido"]
     ]
     if pendentes_cli:
-        pendentes_cli.sort(key=lambda x: (0 if x["status"] == "atrasado" else 1, x["eficiencia"]))
+        pendentes_cli.sort(
+            key=lambda x: (
+                0 if x["status"] == "atrasado" else 1,
+                x["eficiencia"] if x["eficiencia"] is not None else float("inf"),
+            )
+        )
         w = pendentes_cli[0]
         gap_cli = round(w["peso_previsto"] - w["peso_expedido"])
+        efficiency_text = (
+            f"eficiência {w['eficiencia']:.1f}%"
+            if w["eficiencia"] is not None
+            else "eficiência indisponível (sem entrada individual)"
+        )
         pior_cliente = (
-            f"{w['cliente']} ({w['eficiencia']:.1f}% da carga expedida, "
-            f"{gap_cli} kg pendentes, status: {w['status']})"
+            f"{w['cliente']} ({efficiency_text}, {gap_cli} kg pendentes, "
+            f"status: {w['status']})"
         )
 
     # Ranking de atrasos (30 dias até target_date, mesma planta)
@@ -190,35 +209,58 @@ def _build_context(target_date: str | None = None, planta: str | None = None) ->
     }
 
 
-def _canonical_ef_label(ctx: dict) -> str:
+def _canonical_ef_label(ctx: dict, language: str = "pt") -> str:
     if ctx["eficiencia_disponivel"] and ctx["eficiencia_pct"] is not None:
         return f"{ctx['eficiencia_pct']:.1f}%"
-    return "indisponível"
+    return {
+        "pt": "indisponível",
+        "en": "unavailable",
+        "fr": "indisponible",
+    }.get(language, "indisponível")
 
 
-def _canonical_header_line(ctx: dict) -> str:
-    ef_label = _canonical_ef_label(ctx)
+def _canonical_header_line(ctx: dict, language: str = "pt", plant_name: str | None = None) -> str:
+    ef_label = _canonical_ef_label(ctx, language)
     s = ctx["stats"]
+    plant = plant_name or ctx["planta"]
+    if language == "en":
+        return (
+            f"📌 **Canonical metrics ({ctx['today']} • Plant: {plant}):** "
+            f"Plant Efficiency **{ef_label}** | Input: {ctx['entrada']:.1f} kg | "
+            f"Output: {ctx['saida']:.1f} kg | Completed loads: {s['concluidos']}/{s['total']}."
+        )
+    if language == "fr":
+        return (
+            f"📌 **Indicateurs canoniques ({ctx['today']} • Usine : {plant}) :** "
+            f"Efficacité **{ef_label}** | Entrée : {ctx['entrada']:.1f} kg | "
+            f"Sortie : {ctx['saida']:.1f} kg | Chargements terminés : {s['concluidos']}/{s['total']}."
+        )
     return (
-        f"📌 **Indicadores Canônicos ({ctx['today']} • Planta: {ctx['planta']}):** "
+        f"📌 **Indicadores Canônicos ({ctx['today']} • Planta: {plant}):** "
         f"Eficiência da Planta **{ef_label}** | "
         f"Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg | "
         f"Cargas concluídas: {s['concluidos']}/{s['total']}."
     )
 
 
-def _ensure_ai_consistency(text: str, ctx: dict) -> str:
+def _ensure_ai_consistency(
+    text: str,
+    ctx: dict,
+    language: str = "pt",
+    plant_name: str | None = None,
+) -> str:
     """Guarantee that external LLM output always cites exact canonical efficiency and period."""
-    ef_label = _canonical_ef_label(ctx)
+    ef_label = _canonical_ef_label(ctx, language)
     has_date = ctx["today"] in text
-    has_ef = (
-        ef_label in text
-        if ctx["eficiencia_disponivel"]
-        else ("indisponível" in text.lower() or "sem apontamento" in text.lower() or "sem dados" in text.lower())
-    )
+    unavailable_terms = {
+        "pt": ("indisponível", "sem apontamento", "sem dados"),
+        "en": ("unavailable", "no input", "no data"),
+        "fr": ("indisponible", "aucune donnée", "sans données"),
+    }.get(language, ("indisponível",))
+    has_ef = ef_label in text if ctx["eficiencia_disponivel"] else any(term in text.lower() for term in unavailable_terms)
     if has_date and has_ef:
         return text
-    return f"{_canonical_header_line(ctx)}\n\n{text}"
+    return f"{_canonical_header_line(ctx, language, plant_name)}\n\n{text}"
 
 
 def _quality_note(ctx: dict) -> str:
@@ -373,8 +415,7 @@ def _smart_answer(question: str, ctx: dict) -> str:
             f"• Custo Oculto Estimado (30d): **R$ {co['total_mensal']:,.2f}**\n"
             f"• Combustível Extra Estimado: **R$ {co['combustivel_extra']:,.2f}** | "
             f"Horas Extras Estimadas: **R$ {co['horas_extras']:,.2f}**\n"
-            f"• Economia Anual Estimada (1 Planta): **R$ {co['economia_anual_planta']:,.2f}/ano**\n"
-            f"• Projeção Estimada (15 Plantas): **R$ {co['economia_anual_regional_15_plantas']:,.2f}/ano**"
+            f"• Economia Anual Estimada (1 Planta): **R$ {co['economia_anual_planta']:,.2f}/ano**"
         )
 
     if "atraso" in q or "atrasad" in q or "pendente" in q:
@@ -432,13 +473,70 @@ def _smart_answer(question: str, ctx: dict) -> str:
     return _smart_insights(ctx) + action_tag
 
 
+def _localized_fallback_summary(ctx: dict, language: str, plant_name: str | None = None) -> str:
+    """Provide a quick canonical answer in the selected UI language when Gemini is unavailable."""
+    s = ctx["stats"]
+    co = ctx["custo_oculto"]
+    quality = ctx["qualidade_dados"]
+    plant = plant_name or ctx["planta"]
+    efficiency = _canonical_ef_label(ctx, language)
+    delayed = s["atrasados"]
+    pending = max(0, s["total"] - s["concluidos"])
+    marker = "\n\n[ACTION:ALERT_WHATSAPP]" if delayed > 0 else ""
+
+    if language == "en":
+        priority = f"Prioritize {delayed} overdue shipment(s)." if delayed else (
+            f"Monitor {pending} open shipment(s)." if pending else "All scheduled shipments are complete."
+        )
+        demo_note = (
+            " Synthetic/demo data is enabled; it is not a real plant measurement."
+            if quality.get("modo_demonstracao") or quality.get("dados_simulados_api")
+            else ""
+        )
+        return (
+            f"📌 **Operational summary ({ctx['today']} • {plant})**\n\n"
+            f"⚡ **Plant efficiency:** {efficiency} (target: ≥94%). "
+            f"Input: {ctx['entrada']:.1f} kg | Output: {ctx['saida']:.1f} kg | Pending: {ctx['pendente']:.1f} kg.\n\n"
+            f"🚚 **Shipments:** {s['concluidos']}/{s['total']} completed | {delayed} overdue | {s['proximos']} near the limit.\n\n"
+            f"📦 **Inventory:** critical: {', '.join(ctx['estoque_criticos']) or 'none'}; below minimum: {', '.join(ctx['estoque_baixos']) or 'none'}.\n\n"
+            f"💰 **Estimated 30-day hidden cost:** R$ {co['total_mensal']:.2f}. "
+            f"Previous-day balance: {ctx['debito_d1_kg']:.1f} kg.\n\n"
+            f"➡️ **Recommended action:** {priority}{demo_note}{marker}"
+        )
+
+    priority = f"Priorisez {delayed} expédition(s) en retard." if delayed else (
+        f"Suivez les {pending} expédition(s) restantes." if pending else "Toutes les expéditions prévues sont terminées."
+    )
+    demo_note = (
+        " Les données de démonstration sont activées et ne représentent pas des mesures réelles de l’usine."
+        if quality.get("modo_demonstracao") or quality.get("dados_simulados_api")
+        else ""
+    )
+    return (
+        f"📌 **Synthèse opérationnelle ({ctx['today']} • {plant})**\n\n"
+        f"⚡ **Efficacité de l’usine :** {efficiency} (objectif : ≥94 %). "
+        f"Entrée : {ctx['entrada']:.1f} kg | Sortie : {ctx['saida']:.1f} kg | En attente : {ctx['pendente']:.1f} kg.\n\n"
+        f"🚚 **Expéditions :** {s['concluidos']}/{s['total']} terminées | {delayed} en retard | {s['proximos']} proches de la limite.\n\n"
+        f"📦 **Stock :** critiques : {', '.join(ctx['estoque_criticos']) or 'aucun'} ; sous le minimum : {', '.join(ctx['estoque_baixos']) or 'aucun'}.\n\n"
+        f"💰 **Coût caché estimé sur 30 jours :** R$ {co['total_mensal']:.2f}. "
+        f"Solde de la veille : {ctx['debito_d1_kg']:.1f} kg.\n\n"
+        f"➡️ **Action recommandée :** {priority}{demo_note}{marker}"
+    )
+
+
 @router.post("/chat")
 async def chat(body: AIQuestion):
     """Chat operacional 360° grounded strictly on canonical backend snapshot."""
     ctx = _build_context(target_date=body.date, planta=body.planta)
     s = ctx["stats"]
     co = ctx["custo_oculto"]
-    ef_label = _canonical_ef_label(ctx)
+    ef_label = _canonical_ef_label(ctx, body.language)
+    response_languages = {
+        "pt": "português brasileiro",
+        "en": "English",
+        "fr": "français",
+    }
+    response_language = response_languages[body.language]
     ontem_txt = f"{ctx['eficiencia_ontem']:.1f}%" if ctx["eficiencia_ontem"] is not None else "indisponível"
     q = ctx["qualidade_dados"]
     modo_base = (
@@ -453,9 +551,9 @@ async def chat(body: AIQuestion):
     )
 
     prompt = f"""Você é o Copiloto Operacional do sistema Dataelytics Elis.
-Responda em português brasileiro, de forma direta e estruturada em parágrafos curtos separados por linha em branco.
+Responda em {response_language}, de forma direta e estruturada em parágrafos curtos separados por linha em branco.
 
-DADOS CANÔNICOS OFICIAIS (período: {ctx['today']} | planta: {ctx['planta']} | {modo_base}):
+DADOS CANÔNICOS OFICIAIS (período: {ctx['today']} | planta: {body.planta_nome or ctx['planta']} | {modo_base}):
 - Eficiência da Planta (única fonte oficial = Saída ÷ Entrada × 100): {ef_label} (Meta: ≥ 94%). Ontem ({ctx['yesterday']}): {ontem_txt}.
 - Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg | Pendente: {ctx['pendente']:.1f} kg.
 - Expedições: {s['total']} cargas | {s['concluidos']} concluídas | {s['atrasados']} atrasadas | {s['proximos']} próximas (≤30min) | {s['no_prazo']} no prazo.
@@ -479,7 +577,7 @@ PERGUNTA: {body.message}
 """
     ai_text, used_model = await _call_gemini_api(prompt)
     if ai_text:
-        final_text = _ensure_ai_consistency(ai_text, ctx)
+        final_text = _ensure_ai_consistency(ai_text, ctx, body.language, body.planta_nome)
         return {
             "success": True,
             "data": {
@@ -494,7 +592,11 @@ PERGUNTA: {body.message}
             },
         }
 
-    answer = _smart_answer(body.message, ctx)
+    answer = (
+        _smart_answer(body.message, ctx)
+        if body.language == "pt"
+        else _localized_fallback_summary(ctx, body.language, body.planta_nome)
+    )
     return {
         "success": True,
         "data": {

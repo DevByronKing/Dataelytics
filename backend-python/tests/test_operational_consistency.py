@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.local_db import LocalSupabaseClient  # noqa: E402
 from app.core import supabase_client  # noqa: E402
+from app.core.timezone import today_iso  # noqa: E402
 from main import app  # noqa: E402
 
 
@@ -34,6 +35,7 @@ class TestOperationalConsistency(unittest.TestCase):
                 "SUPABASE_ANON_KEY",
                 "SUPABASE_SERVICE_ROLE_KEY",
                 "GEMINI_API_KEY",
+                "CRON_SECRET",
             )
         }
         self.tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
@@ -46,6 +48,7 @@ class TestOperationalConsistency(unittest.TestCase):
         os.environ.pop("SUPABASE_ANON_KEY", None)
         os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
         os.environ.pop("GEMINI_API_KEY", None)
+        os.environ.pop("CRON_SECRET", None)
 
         supabase_client.reset_supabase_client_for_tests()
         self.client_cm = TestClient(app)
@@ -162,6 +165,147 @@ class TestOperationalConsistency(unittest.TestCase):
             ).json()["data"]
             self.assertIn("70.0%", ai_guarded["answer"])
             self.assertIn(target, ai_guarded["answer"])
+
+    def test_client_efficiency_uses_client_production_input_and_output(self):
+        target = "2026-12-22"
+        self.sb.table("producao_diaria").insert([
+            {"data": target, "cliente": "Hospital A", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
+            {"data": target, "cliente": "Hospital A", "tipo": "saida", "peso_kg": 950, "turno": "manha", "planta": "CNN", "origem": "api"},
+        ]).execute()
+
+        data = self.client.get(f"/api/indicadores/resumo?target_date={target}").json()["data"]
+        client = next(row for row in data["por_cliente"] if row["cliente"] == "Hospital A")
+
+        self.assertEqual(client["entrada_real"], 1000.0)
+        self.assertEqual(client["saida_real"], 950.0)
+        self.assertEqual(client["eficiencia"], 95.0)
+        self.assertTrue(client["eficiencia_disponivel"])
+
+    def test_ai_chat_uses_selected_language_and_visible_plant_name(self):
+        target = today_iso()
+        answer = f"Summary for {target}: plant efficiency is unavailable."
+
+        with patch("app.routers.ai._call_gemini_api", return_value=(answer, "mock-gemini")) as call:
+            response = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "Give me an operational summary.",
+                    "date": target,
+                    "planta": "CNN",
+                    "planta_nome": "Ananindeua",
+                    "language": "en",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        prompt = call.call_args.args[0]
+        self.assertIn("Responda em English", prompt)
+        self.assertIn("planta: Ananindeua", prompt)
+        self.assertEqual(response.json()["data"]["answer"], answer)
+
+        with patch("app.routers.ai._call_gemini_api", return_value=(None, None)):
+            fallback = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "Give me an operational summary.",
+                    "date": target,
+                    "planta": "CNN",
+                    "planta_nome": "Ananindeua",
+                    "language": "en",
+                },
+            )
+        self.assertIn("Operational summary", fallback.json()["data"]["answer"])
+        self.assertIn("Ananindeua", fallback.json()["data"]["answer"])
+
+    def test_client_efficiency_is_unavailable_without_client_input(self):
+        target = "2026-12-22"
+        self.sb.table("producao_diaria").insert([
+            {"data": target, "cliente": "Geral Planta", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
+            {"data": target, "cliente": "Hospital A", "tipo": "saida", "peso_kg": 950, "turno": "manha", "planta": "CNN", "origem": "api"},
+        ]).execute()
+        self.sb.table("expedicao_diaria").insert({
+            "data": target,
+            "cliente": "Hospital A",
+            "horario_planejado": "12:00",
+            "status": "concluido",
+            "peso_previsto_kg": 950,
+            "peso_expedido_kg": 950,
+            "turno": "manha",
+            "planta": "CNN",
+        }).execute()
+
+        data = self.client.get(f"/api/indicadores/resumo?target_date={target}").json()["data"]
+        client = next(row for row in data["por_cliente"] if row["cliente"] == "Hospital A")
+
+        self.assertFalse(client["eficiencia_disponivel"])
+        self.assertIsNone(client["eficiencia"])
+
+    def test_end_of_shift_alert_requires_secret_and_sends_only_once(self):
+        from unittest.mock import AsyncMock
+
+        from app.routers import expedicao as expedicao_router
+
+        target = today_iso()
+        self.sb.table("expedicao_diaria").insert([
+            {
+                "data": target,
+                "cliente": "Hospital A",
+                "horario_planejado": "17:00",
+                "status": "pendente",
+                "peso_previsto_kg": 500,
+                "peso_expedido_kg": 0,
+                "turno": "tarde",
+                "planta": "CNN",
+            },
+            {
+                "data": target,
+                "cliente": "Hospital B",
+                "horario_planejado": "16:00",
+                "horario_real": "15:50",
+                "status": "concluido",
+                "peso_previsto_kg": 300,
+                "peso_expedido_kg": 300,
+                "turno": "tarde",
+                "planta": "CNN",
+            },
+        ]).execute()
+        with patch.object(
+            expedicao_router,
+            "disparar_canais_externos",
+            new=AsyncMock(return_value=["central_alertas_datalytics"]),
+        ) as send:
+            missing_secret = self.client.get("/api/expedicao/alerta-fim-turno")
+            self.assertEqual(missing_secret.status_code, 503)
+
+            os.environ["CRON_SECRET"] = "test-cron-secret"
+            unauthorized = self.client.get(
+                "/api/expedicao/alerta-fim-turno",
+                headers={"Authorization": "Bearer wrong"},
+            )
+            self.assertEqual(unauthorized.status_code, 401)
+
+            no_whatsapp = self.client.get(
+                "/api/expedicao/alerta-fim-turno",
+                headers={"Authorization": "Bearer test-cron-secret"},
+            )
+            self.assertEqual(no_whatsapp.status_code, 502)
+            send.return_value = ["central_alertas_datalytics", "whatsapp_webhook"]
+
+            first = self.client.get(
+                "/api/expedicao/alerta-fim-turno",
+                headers={"Authorization": "Bearer test-cron-secret"},
+            )
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.json()["data"]["expedicoes_pendentes"], 1)
+            self.assertTrue(first.json()["data"]["resultados"][0]["whatsapp_entregue"])
+
+            second = self.client.get(
+                "/api/expedicao/alerta-fim-turno",
+                headers={"Authorization": "Bearer test-cron-secret"},
+            )
+            self.assertEqual(second.status_code, 200)
+            self.assertTrue(second.json()["data"]["resultados"][0]["duplicado"])
+            self.assertEqual(send.await_count, 2)
 
     def test_driver_checkin_and_idempotent_baixa(self):
         """Concluding via Driver App updates real expedition, inserts EXACTLY 1 saida row, and ignores retries."""

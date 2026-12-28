@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.metrics_engine import (
     default_include_mock,
@@ -504,6 +504,114 @@ async def get_alertas():
         .execute()
     )
     return {"success": True, "data": resp.data or []}
+
+
+@router.get("/alerta-fim-turno")
+async def alerta_fim_turno(request: Request):
+    """Vercel Cron: audit and send one daily alert for unfinished expeditions at 18:00 BRT."""
+    cron_secret = os.getenv("CRON_SECRET", "").strip()
+    if not cron_secret:
+        raise HTTPException(503, "CRON_SECRET não configurado")
+    if not secrets.compare_digest(
+        request.headers.get("authorization", ""),
+        f"Bearer {cron_secret}",
+    ):
+        raise HTTPException(401, "Não autorizado")
+
+    sb = get_supabase()
+    today = today_iso()
+    start_of_day = f"{today}T00:00:00-03:00"
+    rows = fetch_all_rows(
+        lambda: (
+            sb.table("expedicao_diaria")
+            .select("*")
+            .eq("data", today)
+            .order("planta")
+            .order("horario_planejado")
+            .order("id")
+        )
+    )
+    if not default_include_mock():
+        rows = [row for row in rows if not is_mock_expedicao_row(row)]
+
+    unfinished = [
+        row for row in rows
+        if row.get("status") != "concluido" and not row.get("horario_real")
+    ]
+    by_plant: dict[str, list[dict]] = {}
+    for row in unfinished:
+        plant = str(row.get("planta") or "CNN")
+        by_plant.setdefault(plant, []).append(row)
+
+    results = []
+    for plant, plant_rows in sorted(by_plant.items()):
+        marker = f"[FIM_TURNO:{today}:{plant}]"
+        previous_alerts = fetch_all_rows(
+            lambda: (
+                sb.table("alertas_log")
+                .select("mensagem")
+                .eq("tipo", "nao_expedido")
+                .eq("planta", plant)
+                .gte("created_at", start_of_day)
+                .order("created_at", desc=True)
+            )
+        )
+        if any(marker in str(alert.get("mensagem") or "") for alert in previous_alerts):
+            results.append({"planta": plant, "pendentes": len(plant_rows), "duplicado": True})
+            continue
+
+        message_lines = [
+            f"• {row.get('cliente', 'Cliente')} — previsto {str(row.get('horario_planejado') or '')[:5]} "
+            f"({int(float(row.get('peso_previsto_kg') or 0))} kg)"
+            for row in plant_rows[:25]
+        ]
+        remaining = max(0, len(plant_rows) - len(message_lines))
+        if remaining:
+            message_lines.append(f"• E mais {remaining} expedição(ões) pendente(s).")
+        message = (
+            f"⏰ ALERTA DE FIM DE TURNO — {plant} — {today} 18:00 BRT\n"
+            f"{len(plant_rows)} expedição(ões) ainda não concluída(s):\n"
+            + "\n".join(message_lines)
+        )
+
+        channels = await disparar_canais_externos(message)
+        whatsapp_delivered = "whatsapp_webhook" in channels or "whatsapp_bridge" in channels
+        if not whatsapp_delivered:
+            raise HTTPException(
+                502,
+                f"Não foi possível entregar o alerta de fim de turno por WhatsApp para {plant}; verifique WHATSAPP_PHONE e WHATSAPP_APIKEY.",
+            )
+
+        audit = sb.table("alertas_log").insert(
+            {
+                "tipo": "nao_expedido",
+                "mensagem": f"{marker} {message}",
+                "planta": plant,
+            }
+        ).execute()
+        if not audit.data:
+            raise HTTPException(500, f"Não foi possível registrar o alerta de fim de turno para {plant}")
+
+        results.append(
+            {
+                "planta": plant,
+                "pendentes": len(plant_rows),
+                "duplicado": False,
+                "whatsapp_entregue": whatsapp_delivered,
+                "canais": channels,
+            }
+        )
+
+    return {
+        "success": True,
+        "data": {
+            "data": today,
+            "horario": "18:00 BRT",
+            "plantas_notificadas": sum(1 for result in results if not result["duplicado"]),
+            "expedicoes_pendentes": len(unfinished),
+            "resultados": results,
+        },
+    }
 
 
 @router.put("/alertas/ler-todos")

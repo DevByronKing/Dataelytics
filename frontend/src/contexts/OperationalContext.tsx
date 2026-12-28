@@ -1,8 +1,10 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { CNN_PLANTS, type ElisPlant } from '../data/plants'
+import { useLanguage } from '../i18n/LanguageContext'
 
 const DATE_STORAGE_KEY = 'elis_operational_date'
 const PLANT_STORAGE_KEY = 'datalytics_active_plant_v2'
+const DEFAULT_PLANT_ID = 'ananindeua'
 
 export function getTodayBRTISO(): string {
   try {
@@ -45,15 +47,16 @@ interface OperationalContextValue {
 const OperationalContext = createContext<OperationalContextValue | null>(null)
 
 export function OperationalProvider({ children }: { children: React.ReactNode }) {
+  const { locale, t } = useLanguage()
   const [selectedDate, setSelectedDateState] = useState<string>(() => {
     if (typeof window === 'undefined') return ''
     return sessionStorage.getItem(DATE_STORAGE_KEY) || ''
   })
 
   const [plantId, setPlantIdState] = useState<string>(() => {
-    if (typeof window === 'undefined') return 'todas'
+    if (typeof window === 'undefined') return DEFAULT_PLANT_ID
     const stored = localStorage.getItem(PLANT_STORAGE_KEY)
-    return stored && CNN_PLANTS.some(p => p.id === stored) ? stored : 'todas'
+    return stored && CNN_PLANTS.some(p => p.id === stored) ? stored : DEFAULT_PLANT_ID
   })
 
   const setSelectedDate = useCallback((date: string) => {
@@ -77,7 +80,7 @@ export function OperationalProvider({ children }: { children: React.ReactNode })
   }, [])
 
   const setSelectedPlantId = useCallback((id: string) => {
-    const valid = CNN_PLANTS.some(p => p.id === id) ? id : 'todas'
+    const valid = CNN_PLANTS.some(p => p.id === id) ? id : DEFAULT_PLANT_ID
     setPlantIdState(valid)
     if (typeof window !== 'undefined') {
       localStorage.setItem(PLANT_STORAGE_KEY, valid)
@@ -93,9 +96,13 @@ export function OperationalProvider({ children }: { children: React.ReactNode })
 
   const todayISO = getTodayBRTISO()
   const isCustomDate = Boolean(selectedDate && selectedDate !== todayISO)
-  const dateDisplayLabel = isCustomDate
-    ? formatISOToBR(selectedDate)
-    : `Hoje (${formatISOToBR(todayISO)})`
+  const formattedDate = new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${isCustomDate ? selectedDate : todayISO}T12:00:00Z`))
+  const dateDisplayLabel = isCustomDate ? formattedDate : `${t('common.today')} (${formattedDate})`
 
   const value = useMemo(
     () => ({

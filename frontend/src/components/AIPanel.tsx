@@ -3,10 +3,13 @@ import ReactMarkdown from 'react-markdown';
 import { apiFetch } from '../lib/supabase';
 import { createRequestGuard } from '../lib/requestGuard';
 import { useOmnichannel } from './NotificationPreviewModal';
+import { useLanguage } from '../i18n/LanguageContext';
+import type { TKey } from '../i18n/translations';
 
 interface AIPanelProps {
   date?: string;
   planta?: string;
+  plantaLabel?: string;
 }
 
 interface ChatMessage {
@@ -15,30 +18,19 @@ interface ChatMessage {
   model?: string;
 }
 
-const QUICK_PROMPTS = [
-  {
-    label: '⚡ Eficiência Oficial',
-    prompt: 'Qual a Eficiência da Planta oficial para a data e planta selecionadas? Explique a base de cálculo e o status das cargas.',
-  },
-  {
-    label: '📉 Passivo D-1',
-    prompt: 'Existe passivo estimado de D-1 para a data selecionada?',
-  },
-  {
-    label: '💰 Custo Oculto (Estimativa)',
-    prompt: 'Qual a estimativa paramétrica de custo oculto mensal dos últimos 30 dias?',
-  },
-  {
-    label: '📦 Estoque Crítico',
-    prompt: 'Quais itens de estoque estão críticos ou abaixo do mínimo na planta agora?',
-  },
+const QUICK_PROMPTS: { label: TKey; prompt: TKey }[] = [
+  { label: 'ai.quickEfficiency', prompt: 'ai.quickEfficiencyPrompt' },
+  { label: 'ai.quickD1', prompt: 'ai.quickD1Prompt' },
+  { label: 'ai.quickCost', prompt: 'ai.quickCostPrompt' },
+  { label: 'ai.quickStock', prompt: 'ai.quickStockPrompt' },
 ];
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
-export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
+export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) => {
+  const { t, lang } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
@@ -46,9 +38,10 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const guardRef = useRef(createRequestGuard());
   const lastLoadedKeyRef = useRef<string | undefined>(undefined);
+  const completedKeyRef = useRef<string | undefined>(undefined);
   const { broadcastDelays, sending } = useOmnichannel();
 
-  const filterKey = `${date || '__hoje__'}::${planta || '__todas__'}`;
+  const filterKey = `${date || '__hoje__'}::${planta || '__todas__'}::${plantaLabel || ''}::${lang}`;
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -73,45 +66,64 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
         signal: token.signal,
         body: JSON.stringify({
           message:
-            'Faça uma análise operacional objetiva da data e planta selecionadas em blocos curtos: (1) Eficiência da Planta oficial (ou informe se está indisponível), (2) Expedições atrasadas/pendentes, (3) Alertas de Estoque, (4) Status operacional e recomendações.',
+            t('ai.initialPrompt'),
           date: date || undefined,
           planta: planta || undefined,
+          planta_nome: plantaLabel || undefined,
+          language: lang,
         }),
       });
       if (!token.isLatest()) return;
       setMessages([{ role: 'system', text: res.data.answer, model: res.data.model }]);
+      completedKeyRef.current = filterKey;
     } catch (e) {
       if (isAbortError(e) || !token.isLatest()) return;
-      const msg = e instanceof Error ? e.message : 'Tente novamente.';
+      const msg = e instanceof Error ? e.message : t('ai.tryAgain');
       setMessages([
         {
           role: 'system',
-          text: `⚠️ Erro ao consultar o Copiloto IA: ${msg}`,
+          text: `⚠️ ${t('ai.requestError')}: ${msg}`,
         },
       ]);
+      completedKeyRef.current = filterKey;
     } finally {
       if (token.isLatest()) {
         setLoading(false);
       }
     }
-  }, [date, planta]);
+  }, [date, filterKey, lang, planta, plantaLabel, t]);
 
   // Abort pending requests and clear stale messages when filter changes
   useEffect(() => {
     const guard = guardRef.current;
-    if (lastLoadedKeyRef.current !== undefined && lastLoadedKeyRef.current !== filterKey) {
-      guard.abort();
+    const filterChanged =
+      lastLoadedKeyRef.current !== undefined && lastLoadedKeyRef.current !== filterKey;
+    if (filterChanged) {
       setMessages([]);
+      setInputValue('');
       setLoading(false);
+      completedKeyRef.current = undefined;
     }
-    if (isOpen && (lastLoadedKeyRef.current !== filterKey || messages.length === 0)) {
+
+    if (!isOpen) {
+      if (completedKeyRef.current !== filterKey) {
+        lastLoadedKeyRef.current = undefined;
+      }
+      setLoading(false);
+      return () => guard.abort();
+    }
+
+    if (
+      lastLoadedKeyRef.current !== filterKey ||
+      completedKeyRef.current !== filterKey
+    ) {
       lastLoadedKeyRef.current = filterKey;
       loadInitialAnalysis();
     }
     return () => {
       guard.abort();
     };
-  }, [isOpen, filterKey, loadInitialAnalysis, messages.length]);
+  }, [isOpen, filterKey, loadInitialAnalysis]);
 
   // Refresh diagnosis when data mutates (e.g. driver delivery confirmation)
   useEffect(() => {
@@ -143,16 +155,18 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
           message: clean,
           date: date || undefined,
           planta: planta || undefined,
+          planta_nome: plantaLabel || undefined,
+          language: lang,
         }),
       });
       if (!token.isLatest()) return;
       setMessages(prev => [...prev, { role: 'ai', text: res.data.answer, model: res.data.model }]);
     } catch (e) {
       if (isAbortError(e) || !token.isLatest()) return;
-      const msg = e instanceof Error ? e.message : 'Instabilidade temporária.';
+      const msg = e instanceof Error ? e.message : t('ai.tryAgain');
       setMessages(prev => [
         ...prev,
-        { role: 'system', text: `⚠️ Erro ao consultar o Copiloto: ${msg}` },
+        { role: 'system', text: `⚠️ ${t('ai.requestError')}: ${msg}` },
       ]);
     } finally {
       if (token.isLatest()) {
@@ -243,7 +257,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
             className="mt-2 w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-xs font-bold rounded-xl shadow-lg transition-all hover:scale-[1.01] flex justify-center items-center gap-2 disabled:opacity-50"
           >
             <span>📲</span>
-            {sending ? 'Acionando Contingência...' : 'Acionar Contingência Omnichannel (Atrasos)'}
+            {sending ? t('ai.alertSending') : t('ai.alertAction')}
           </button>
         )}
       </div>
@@ -275,16 +289,16 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
           >
             <div className="min-w-0">
               <h2 className="text-xs sm:text-sm font-bold flex items-center gap-1.5 sm:gap-2 flex-wrap" style={{ color: 'var(--color-elis-teal-light)' }}>
-                🤖 Copiloto Industrial Elis
+                🤖 {t('ai.title')}
                 <span
                   className="text-[9px] px-2 py-0.5 rounded-full font-bold"
                   style={{ background: 'rgba(0,155,152,0.16)', color: 'var(--color-elis-teal-light)' }}
                 >
-                  FONTE CANÔNICA
+                  {t('ai.canonical')}
                 </span>
               </h2>
               <p className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
-                {date || 'Hoje'} • Planta: {planta || 'Consolidado'} • Sincronizado com Dashboard
+                {date || t('common.today')} • {plantaLabel || planta || ''} • {t('ai.synced')}
               </p>
             </div>
             <div className="flex items-center gap-1">
@@ -293,7 +307,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
                 disabled={loading}
                 className="w-8 h-8 rounded-lg flex items-center justify-center text-xs transition-colors hover:bg-white/10"
                 style={{ color: 'var(--color-text-muted)' }}
-                title="Atualizar diagnóstico"
+                title={t('ai.refresh')}
               >
                 ↻
               </button>
@@ -301,7 +315,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
                 onClick={() => setIsOpen(false)}
                 className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-red-500/10 hover:text-red-400"
                 style={{ color: 'var(--color-text-muted)' }}
-                aria-label="Fechar Copiloto"
+                aria-label={t('ai.close')}
               >
                 ✕
               </button>
@@ -320,10 +334,10 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
                   style={{ color: 'var(--color-text-muted)' }}
                 >
                   {msg.role === 'user'
-                    ? 'Você'
+                    ? t('ai.you')
                     : msg.role === 'system'
-                    ? '📊 Diagnóstico Canônico'
-                    : '🤖 Copiloto Elis'}
+                    ? `📊 ${t('ai.diagnosis')}`
+                    : `🤖 ${t('ai.assistant')}`}
                 </span>
 
                 <div
@@ -344,7 +358,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
             {loading && (
               <div className="flex flex-col items-start">
                 <span className="text-[10px] mb-1 ml-1 uppercase tracking-wider font-bold" style={{ color: 'var(--color-text-muted)' }}>
-                  🤖 Copiloto Elis
+                  🤖 {t('ai.assistant')}
                 </span>
                 <div
                   className="flex items-center gap-2 p-4 rounded-2xl rounded-tl-sm w-3/4 shadow-md"
@@ -368,7 +382,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
               <button
                 key={item.label}
                 disabled={loading}
-                onClick={() => askQuestion(item.prompt)}
+                onClick={() => askQuestion(t(item.prompt))}
                 className="whitespace-nowrap px-3 py-1.5 rounded-full text-[10px] font-semibold transition-all hover:scale-105 disabled:opacity-50"
                 style={{
                   background: 'var(--color-surface-2)',
@@ -376,7 +390,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
                   color: 'var(--color-text-primary)',
                 }}
               >
-                {item.label}
+                {t(item.label)}
               </button>
             ))}
           </div>
@@ -388,7 +402,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
                 type="text"
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
-                placeholder="Pergunte sobre eficiência, atrasos ou estoque..."
+                placeholder={t('ai.askPlaceholder')}
                 className="ai-chat-input w-full text-xs sm:text-sm rounded-full pl-4 pr-12 py-2.5 focus:outline-none transition-colors"
                 style={{
                   background: 'var(--color-surface-2)',

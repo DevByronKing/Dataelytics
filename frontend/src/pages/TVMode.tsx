@@ -214,7 +214,7 @@ export default function TVMode() {
             {isFullscreen ? 'Sair Tela Cheia' : 'Tela Cheia'}
           </button>
 
-          <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
+          <DatePicker value={selectedDate} onChange={setSelectedDate} />
 
           <div className="flex flex-col text-center md:text-right px-2">
             <span className="text-[11px] sm:text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>

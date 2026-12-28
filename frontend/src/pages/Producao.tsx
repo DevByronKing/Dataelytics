@@ -15,8 +15,10 @@ import {
 import { exportToExcel } from '../lib/exportUtils'
 import { useToast } from '../contexts/ToastContext'
 import { useOperational } from '../contexts/OperationalContext'
+import { useLanguage } from '../i18n/LanguageContext'
 
 export default function Producao() {
+  const { t, locale } = useLanguage()
   const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
   const {
     resumo,
@@ -47,25 +49,26 @@ export default function Producao() {
   const filterConfigs: FilterConfig[] = [
     {
       key: 'meta',
-      label: 'Eficiência',
+      label: t('prod.efficiency'),
       value: metaFilter,
       onChange: setMetaFilter,
       options: [
-        { value: 'todos', label: 'Todos os Contratos' },
-        { value: 'ok', label: 'Atingiu a Meta (≥ 94%)' },
-        { value: 'abaixo', label: 'Abaixo da Meta (< 94%)' },
+        { value: 'todos', label: t('common.all') },
+        { value: 'ok', label: `${t('prod.goalMet')} (≥ 94%)` },
+        { value: 'abaixo', label: t('prod.belowGoal') },
       ],
     },
   ]
 
   const filteredClientes = [...porCliente].filter(c => {
-    if (metaFilter === 'ok') return c.eficiencia >= 94
-    if (metaFilter === 'abaixo') return c.eficiencia < 94
+    if (metaFilter === 'ok') return c.eficiencia !== null && c.eficiencia >= 94
+    if (metaFilter === 'abaixo') return c.eficiencia !== null && c.eficiencia < 94
     return true
   })
 
   const hasEf = resumo.eficiencia_disponivel && resumo.eficiencia_pct !== null
   const efNum = hasEf ? (resumo.eficiencia_pct as number) : 0
+  const efficiencyScale = Math.max(100, Math.ceil(efNum / 10) * 10)
   const efLabel = formatCanonicalEfficiency(resumo.eficiencia_pct, resumo.eficiencia_disponivel)
   const efColor = !hasEf
     ? 'var(--color-text-muted)'
@@ -85,14 +88,14 @@ export default function Producao() {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-base sm:text-xl font-bold m-0 leading-snug" style={{ color: 'var(--color-text-primary)' }}>
-              Eficiência da Produção
+              {t('prod.title')}
             </h1>
             <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              {selectedPlant.name} ({selectedPlant.uf}) • Fonte canônica (Saída ÷ Entrada)
+              {selectedPlant.name} ({selectedPlant.uf}) • {t('prod.headerSub')}
             </p>
           </div>
           <div className="shrink-0">
-            <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
+            <DatePicker value={selectedDate} onChange={setSelectedDate} />
           </div>
         </div>
 
@@ -105,14 +108,15 @@ export default function Producao() {
                   Cliente: c.cliente,
                   Status: c.status,
                   Peso_Previsto_kg: c.peso_previsto,
-                  Peso_Expedido_kg: c.peso_expedido,
+                  Entrada_Real_kg: c.entrada_real,
+                  Saida_Real_kg: c.saida_real,
                   Eficiencia_pct: c.eficiencia,
                   Horario_Planejado: c.horario_planejado?.slice(0, 5),
                 })),
                 `eficiencia_producao_${selectedDate || 'hoje'}.xlsx`,
                 'Producao'
               )
-              toast.info('Relatório exportado', 'Dados de produção por cliente salvos em .xlsx.')
+              toast.info(t('prod.reportExported'), t('prod.reportExportedBody'))
             }}
             className="px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap"
             style={{
@@ -121,7 +125,7 @@ export default function Producao() {
               border: '1px solid var(--border-subtle)',
             }}
           >
-            📊 Exportar .xlsx
+            📊 {t('prod.exportXlsx')}
           </button>
         </div>
       </div>
@@ -147,30 +151,30 @@ export default function Producao() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <ProdCard
               icon="📥"
-              label="Peso Recebido (Entrada)"
-              value={`${resumo.entrada_total.toLocaleString('pt-BR')} kg`}
-              sub={`${(resumo.entrada_total / 1000).toFixed(1)}t em producao_diaria`}
+              label={`${t('prod.receivedWeight')} (Entrada)`}
+              value={`${resumo.entrada_total.toLocaleString(locale)} kg`}
+              sub={`${(resumo.entrada_total / 1000).toFixed(1)}t`}
               color="var(--color-status-info)"
               onClick={() => setActiveModal('total')}
             />
             <ProdCard
               icon="📤"
-              label="Peso Expedido (Saída)"
-              value={`${resumo.saida_total.toLocaleString('pt-BR')} kg`}
-              sub={`${stats.concluidos} de ${stats.total} cargas liberadas`}
+              label={`${t('prod.shippedWeight')} (Saída)`}
+              value={`${resumo.saida_total.toLocaleString(locale)} kg`}
+              sub={`${stats.concluidos} / ${stats.total}`}
               color="var(--color-elis-teal)"
               onClick={() => setActiveModal('expedidos')}
             />
             <ProdCard
               icon="⚡"
-              label="Eficiência da Planta"
+              label={t('dash.plantEff')}
               value={efLabel}
               sub={
                 !hasEf
-                  ? 'Aguardando apontamento de entrada'
+                  ? t('prod.waitingInput')
                   : efNum >= 94
-                  ? '🟢 Meta corporativa ≥ 94% atingida!'
-                  : `🔴 Abaixo da meta (94%)`
+                  ? `🟢 ${t('prod.goalMet')} ≥ 94%`
+                  : `🔴 ${t('prod.belowGoal')}`
               }
               color={efColor}
               highlight
@@ -182,13 +186,13 @@ export default function Producao() {
           <div className="card-glass p-4 sm:p-6" style={{ background: efBg }}>
             <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
               <h3 className="text-xs sm:text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
-                Rendimento Global ({selectedPlant.name})
+                {t('prod.globalYield')} ({selectedPlant.name})
               </h3>
               <span
                 className="text-xs font-mono px-2.5 py-1 rounded font-bold shrink-0"
                 style={{ background: 'var(--color-surface-3)', color: efColor }}
               >
-                {efLabel} / Meta ≥ 94%
+                {efLabel} / {t('prod.goal')}
               </span>
             </div>
 
@@ -197,12 +201,16 @@ export default function Producao() {
                 <div
                   className={`progress-fill ${efNum >= 94 ? 'meta-ok' : ''}`}
                   style={{
-                    width: `${Math.min(100, Math.max(4, efNum))}%`,
+                    width: `${Math.min(100, Math.max(0, (efNum / efficiencyScale) * 100))}%`,
                     background: efNum >= 94 ? undefined : efColor,
                     fontSize: '0.85rem',
                     height: '100%',
                     borderRadius: '16px',
                   }}
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={efficiencyScale}
+                  aria-valuenow={efNum}
                 >
                   {efNum >= 22 ? efLabel : ''}
                 </div>
@@ -210,8 +218,8 @@ export default function Producao() {
 
               <div
                 className="absolute top-0 bottom-0 flex flex-col justify-center transition-all"
-                style={{ left: '94%', zIndex: 10 }}
-                title="Meta: 94%"
+                style={{ left: `${(94 / efficiencyScale) * 100}%`, zIndex: 10 }}
+                title={t('prod.goal')}
               >
                 <div className="h-[120%] w-[3px] absolute -top-[10%] bg-yellow-400 shadow-[0_0_10px_rgba(250,204,21,0.8)] rounded-full" />
               </div>
@@ -223,21 +231,21 @@ export default function Producao() {
               <span>50%</span>
               <span>75%</span>
               <span style={{ color: '#FACC15', fontWeight: 700 }}>94%</span>
-              <span>100%</span>
+              <span>{efficiencyScale}%</span>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center gap-3 sm:gap-5 text-xs" style={{ color: 'var(--color-text-muted)' }}>
               <span>
-                📦 Saldo em Planta:{' '}
+                📦 {t('prod.plantBalance')}{' '}
                 <strong style={{ color: 'var(--color-status-warning)' }}>
-                  {resumo.pendente.toLocaleString('pt-BR')} kg
+                  {resumo.pendente.toLocaleString(locale)} kg
                 </strong>
               </span>
               {resumo.debito_d1_kg > 0 && (
                 <span>
-                  📉 Passivo D-1 (estimativa):{' '}
+                  📉 {t('prod.d1Balance')}{' '}
                   <strong className="text-red-400">
-                    {resumo.debito_d1_kg.toLocaleString('pt-BR')} kg (~{resumo.debito_d1_pcs.toLocaleString('pt-BR')} pçs est.)
+                    {resumo.debito_d1_kg.toLocaleString(locale)} kg (~{resumo.debito_d1_pcs.toLocaleString(locale)} pçs est.)
                   </strong>
                 </span>
               )}
@@ -248,7 +256,7 @@ export default function Producao() {
           <div className="card-glass overflow-hidden">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 sm:p-4 border-b border-white/5 gap-3">
               <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
-                📊 Eficiência Granular por Carga ({filteredClientes.length})
+                📊 {t('prod.realByClient')} ({filteredClientes.length})
               </h3>
               <FilterBar filters={filterConfigs} />
             </div>
@@ -257,13 +265,17 @@ export default function Producao() {
             <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {filteredClientes.length === 0 ? (
                 <div className="text-center py-8 text-xs px-4" style={{ color: 'var(--color-text-muted)' }}>
-                  Nenhum contrato real encontrado para a data e filtros selecionados.
+                  {t('prod.noClientReal')}
                 </div>
               ) : (
                 filteredClientes.map((c, i) => {
-                  const ef = Number(c.eficiencia) || 0
+                  const ef = c.eficiencia ?? 0
+                  const hasClientEf = c.eficiencia_disponivel && c.eficiencia !== null
+                  const clientScale = Math.max(100, Math.ceil(ef / 10) * 10)
                   const efClr =
-                    ef >= 94
+                    !hasClientEf
+                      ? 'var(--color-text-muted)'
+                      : ef >= 94
                       ? 'var(--color-verde-sustentavel)'
                       : ef > 0
                       ? 'var(--color-status-danger)'
@@ -292,26 +304,36 @@ export default function Producao() {
                           </button>
                         </div>
                         <span className="font-mono text-sm font-extrabold shrink-0" style={{ color: efClr }}>
-                          {ef.toFixed(1)}%
+                          {hasClientEf ? `${ef.toFixed(1)}%` : t('prod.noEntry')}
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl text-xs" style={{ background: 'var(--color-surface-2)' }}>
                         <div>
-                          <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Previsto</span>
-                          <strong className="font-mono">{c.peso_previsto.toLocaleString('pt-BR')} kg</strong>
+                          <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>{t('prod.realInput')}</span>
+                          <strong className="font-mono">{c.entrada_real.toLocaleString(locale)} kg</strong>
                         </div>
                         <div>
-                          <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>Expedido</span>
-                          <strong className="font-mono">{c.peso_expedido.toLocaleString('pt-BR')} kg</strong>
+                          <span className="text-[10px] uppercase block" style={{ color: 'var(--color-text-muted)' }}>{t('prod.realOutput')}</span>
+                          <strong className="font-mono">{c.saida_real.toLocaleString(locale)} kg</strong>
                         </div>
                       </div>
+                      <p className="text-[10px] m-0" style={{ color: 'var(--color-text-muted)' }}>
+                        {t('prod.scheduledForShipping')} {c.peso_previsto.toLocaleString(locale)} kg
+                      </p>
 
                       <div className="progress-track" style={{ height: '10px' }}>
-                        <div
-                          className={`progress-fill ${ef >= 94 ? 'meta-ok' : ''}`}
-                          style={{ width: `${Math.min(100, ef)}%`, height: '100%', borderRadius: '6px' }}
-                        />
+                        {hasClientEf && (
+                          <div
+                            className={`progress-fill ${ef >= 94 ? 'meta-ok' : ''}`}
+                            style={{ width: `${Math.min(100, (ef / clientScale) * 100)}%`, height: '100%', borderRadius: '6px' }}
+                            role="progressbar"
+                            aria-valuemin={0}
+                            aria-valuemax={clientScale}
+                            aria-valuenow={ef}
+                            aria-label={`${t('prod.efficiency')} ${c.cliente}: ${ef.toFixed(1)}%`}
+                          />
+                        )}
                       </div>
                     </div>
                   )
@@ -324,26 +346,30 @@ export default function Producao() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Status</th>
-                    <th>Cliente</th>
-                    <th>Prev. (kg)</th>
-                    <th>Exp. (kg)</th>
-                    <th>Eficiência</th>
-                    <th>Progresso</th>
+                    <th>{t('common.status')}</th>
+                    <th>{t('common.client')}</th>
+                    <th>{t('prod.realInput')} (kg)</th>
+                    <th>{t('prod.realOutput')} (kg)</th>
+                    <th>{t('prod.efficiency')}</th>
+                    <th>{t('prod.progress')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredClientes.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="text-center py-8" style={{ color: 'var(--color-text-muted)' }}>
-                        Nenhum contrato real encontrado para a data e filtros selecionados.
+                        {t('prod.noClientReal')}
                       </td>
                     </tr>
                   ) : (
                     filteredClientes.map((c, i) => {
-                      const ef = Number(c.eficiencia) || 0
+                      const ef = c.eficiencia ?? 0
+                      const hasClientEf = c.eficiencia_disponivel && c.eficiencia !== null
+                      const clientScale = Math.max(100, Math.ceil(ef / 10) * 10)
                       const efClr =
-                        ef >= 94
+                        !hasClientEf
+                          ? 'var(--color-text-muted)'
+                          : ef >= 94
                           ? 'var(--color-verde-sustentavel)'
                           : ef > 0
                           ? 'var(--color-status-danger)'
@@ -373,19 +399,26 @@ export default function Producao() {
                               {c.cliente}
                             </button>
                           </td>
-                          <td className="font-mono">{c.peso_previsto.toLocaleString('pt-BR')}</td>
-                          <td className="font-mono">{c.peso_expedido.toLocaleString('pt-BR')}</td>
+                          <td className="font-mono">{c.entrada_real.toLocaleString(locale)}</td>
+                          <td className="font-mono">{c.saida_real.toLocaleString(locale)}</td>
                           <td>
                             <span className="font-mono font-bold" style={{ color: efClr }}>
-                              {ef.toFixed(1)}%
+                              {hasClientEf ? `${ef.toFixed(1)}%` : t('prod.noEntry')}
                             </span>
                           </td>
                           <td style={{ minWidth: '120px' }}>
                             <div className="progress-track" style={{ height: '14px' }}>
-                              <div
-                                className={`progress-fill ${ef >= 94 ? 'meta-ok' : ''}`}
-                                style={{ width: `${Math.min(100, ef)}%`, height: '100%', borderRadius: '8px' }}
-                              />
+                              {hasClientEf && (
+                                <div
+                                  className={`progress-fill ${ef >= 94 ? 'meta-ok' : ''}`}
+                                  style={{ width: `${Math.min(100, (ef / clientScale) * 100)}%`, height: '100%', borderRadius: '8px' }}
+                                  role="progressbar"
+                                  aria-valuemin={0}
+                                  aria-valuemax={clientScale}
+                                  aria-valuenow={ef}
+                                  aria-label={`${t('prod.efficiency')} ${c.cliente}: ${ef.toFixed(1)}%`}
+                                />
+                              )}
                             </div>
                           </td>
                         </tr>
