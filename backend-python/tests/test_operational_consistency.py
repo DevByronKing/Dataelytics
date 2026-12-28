@@ -23,11 +23,25 @@ from main import app  # noqa: E402
 
 class TestOperationalConsistency(unittest.TestCase):
     def setUp(self):
+        self._env_backup = {
+            k: os.environ.get(k)
+            for k in (
+                "LOCAL_SQLITE_PATH",
+                "ENABLE_DEMO_SEED",
+                "ENABLE_USER_SEED",
+                "INCLUDE_SIMULATED_DATA",
+                "SUPABASE_URL",
+                "SUPABASE_ANON_KEY",
+                "SUPABASE_SERVICE_ROLE_KEY",
+                "GEMINI_API_KEY",
+            )
+        }
         self.tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
         self.tmp_db.close()
         os.environ["LOCAL_SQLITE_PATH"] = self.tmp_db.name
         os.environ["ENABLE_DEMO_SEED"] = "false"
         os.environ["ENABLE_USER_SEED"] = "false"
+        os.environ["INCLUDE_SIMULATED_DATA"] = "false"
         os.environ.pop("SUPABASE_URL", None)
         os.environ.pop("SUPABASE_ANON_KEY", None)
         os.environ.pop("SUPABASE_SERVICE_ROLE_KEY", None)
@@ -42,13 +56,18 @@ class TestOperationalConsistency(unittest.TestCase):
     def tearDown(self):
         self.client_cm.__exit__(None, None, None)
         supabase_client.reset_supabase_client_for_tests()
+        for k, val in self._env_backup.items():
+            if val is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = val
         try:
             os.unlink(self.tmp_db.name)
         except OSError:
             pass
 
-    def test_startup_seeds_disabled_by_default(self):
-        """Server startup with default env must NOT insert demo rows."""
+    def test_startup_seeds_can_be_disabled_via_env(self):
+        """Server startup with ENABLE_DEMO_SEED=false must NOT insert demo rows."""
         exps = self.sb.table("expedicao_diaria").select("id").execute().data or []
         prods = self.sb.table("producao_diaria").select("id").execute().data or []
         self.assertEqual(len(exps), 0)
@@ -250,6 +269,74 @@ class TestOperationalConsistency(unittest.TestCase):
         self.assertIn("indispon", oee_ans.lower())
         self.assertNotIn("92% oee", oee_ans.lower())
         self.assertNotIn("m-03", oee_ans.lower())
+
+
+class TestFastAPIAutoSimulation(unittest.TestCase):
+    def test_fastapi_auto_simulation_feeds_all_screens_and_ai_consistently(self):
+        """With default env, FastAPI populates expedicao, producao, estoque, usuarios and all endpoints match."""
+        env_backup = {
+            k: os.environ.get(k)
+            for k in (
+                "LOCAL_SQLITE_PATH",
+                "ENABLE_DEMO_SEED",
+                "ENABLE_USER_SEED",
+                "INCLUDE_SIMULATED_DATA",
+                "VERCEL",
+                "SUPABASE_URL",
+                "SUPABASE_ANON_KEY",
+                "SUPABASE_SERVICE_ROLE_KEY",
+                "GEMINI_API_KEY",
+            )
+        }
+        tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmp_db.close()
+        try:
+            os.environ["LOCAL_SQLITE_PATH"] = tmp_db.name
+            os.environ["VERCEL"] = "1"
+            for key in ("ENABLE_DEMO_SEED", "ENABLE_USER_SEED", "INCLUDE_SIMULATED_DATA"):
+                os.environ.pop(key, None)
+            for key in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY"):
+                os.environ.pop(key, None)
+
+            supabase_client.reset_supabase_client_for_tests()
+            with TestClient(app) as client:
+                sb = supabase_client.get_supabase()
+                self.assertGreater(len(sb.table("expedicao_diaria").select("id").execute().data or []), 0)
+                self.assertGreater(len(sb.table("producao_diaria").select("id").execute().data or []), 0)
+                self.assertGreater(len(sb.table("estoque").select("id").execute().data or []), 0)
+                self.assertGreater(len(sb.table("usuarios").select("id").execute().data or []), 0)
+
+                ind = client.get("/api/indicadores/resumo").json()["data"]
+                prod = client.get("/api/producao/hoje").json()["data"]
+                exp = client.get("/api/expedicao/hoje").json()["data"]
+                ai_ins = client.get("/api/ai/insights").json()["data"]
+                ai_chat = client.post(
+                    "/api/ai/chat",
+                    json={"message": "Qual a eficiência da planta hoje?"},
+                ).json()["data"]
+
+                self.assertTrue(ind["resumo"]["eficiencia_disponivel"])
+                self.assertTrue(ind["qualidade_dados"]["dados_simulados_api"])
+                self.assertGreater(len(exp["expedicoes"]), 0)
+                self.assertEqual(len(ind["tendencia_7d"]), 7)
+                self.assertTrue(all(d["has_data"] for d in ind["tendencia_7d"]))
+
+                ef = ind["resumo"]["eficiencia_pct"]
+                self.assertEqual(prod["resumo"]["eficiencia_pct"], ef)
+                self.assertEqual(ai_ins["eficiencia_pct"], ef)
+                self.assertIn(f"{ef:.1f}%", ai_ins["insights"])
+                self.assertIn(f"{ef:.1f}%", ai_chat["answer"])
+        finally:
+            supabase_client.reset_supabase_client_for_tests()
+            for k, val in env_backup.items():
+                if val is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = val
+            try:
+                os.unlink(tmp_db.name)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

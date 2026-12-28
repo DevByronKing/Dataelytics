@@ -5,7 +5,6 @@ import DatePicker from '../components/DatePicker'
 import FilterBar, { FilterConfig } from '../components/FilterBar'
 import KPIDetailModal from '../components/KPIDetailModal'
 import type { ModalVariant } from '../components/KPIDetailModal'
-import IngestionModal from '../components/IngestionModal'
 import ClientModal from '../components/ClientModal'
 import {
   OperationalDataQualityBanner,
@@ -38,7 +37,6 @@ export default function Producao() {
   } = useExpedicao(selectedDate, selectedPlantFilter)
   const [activeModal, setActiveModal] = useState<ModalVariant | null>(null)
   const [metaFilter, setMetaFilter] = useState('todos')
-  const [showIngestion, setShowIngestion] = useState(false)
   const [selectedClient, setSelectedClient] = useState<string | null>(null)
   const toast = useToast()
 
@@ -99,19 +97,6 @@ export default function Producao() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowIngestion(true)}
-            className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap"
-            style={{
-              background: 'var(--color-surface-2)',
-              color: 'var(--color-elis-teal)',
-              border: '1px solid rgba(0, 155, 152, 0.3)',
-            }}
-          >
-            📥 Importar Pesagem (.xlsx)
-          </button>
-
           <button
             type="button"
             onClick={() => {
@@ -424,8 +409,6 @@ export default function Producao() {
           porCliente={porCliente}
         />
       )}
-
-      {showIngestion && <IngestionModal onClose={() => setShowIngestion(false)} />}
       {selectedClient && <ClientModal clienteNome={selectedClient} onClose={() => setSelectedClient(null)} />}
     </div>
   )

@@ -14,6 +14,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.core.metrics_engine import (
+    default_include_mock,
     enrich_expedicoes_with_d1,
     evaluate_expedicoes,
     is_mock_expedicao_row,
@@ -126,31 +127,53 @@ def _build_whatsapp_deeplink(mensagem: str, destinatario: str | None = None) -> 
 
 
 @router.get("/hoje")
-async def get_expedicoes_hoje(target_date: str | None = None, planta: str | None = None):
-    """Lista todas as expedições reais de um dia/planta (sem auto-seed e sem mock)."""
+async def get_expedicoes_hoje(
+    target_date: str | None = None,
+    planta: str | None = None,
+    include_mock: bool | None = None,
+):
+    """Lista todas as expedições de um dia/planta com atualização automática de status."""
     sb = get_supabase()
     dt_ref, today = normalize_target_date(target_date)
     planta_norm = normalize_planta(planta)
+    effective_include_mock = default_include_mock() if include_mock is None else include_mock
     dt_d1 = (dt_ref - timedelta(days=1)).isoformat()
 
-    q = (
-        sb.table("expedicao_diaria")
-        .select("*")
-        .in_("data", [dt_d1, today])
-        .order("horario_planejado")
-        .limit(5000)
-    )
-    if planta_norm:
-        q = q.eq("planta", planta_norm)
-    all_rows = q.execute().data or []
+    def _query_window():
+        q = (
+            sb.table("expedicao_diaria")
+            .select("*")
+            .in_("data", [dt_d1, today])
+            .order("horario_planejado")
+            .limit(5000)
+        )
+        if planta_norm:
+            q = q.eq("planta", planta_norm)
+        return q.execute().data or []
 
+    all_rows = _query_window()
     raw_hoje = [r for r in all_rows if str(r.get("data") or "")[:10] == today]
+
+    if (
+        not raw_hoje
+        and os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true"
+        and today == today_iso()
+        and planta_norm in (None, "CNN")
+    ):
+        try:
+            from app.core.seed_data import ensure_recent_days_seeded
+            ensure_recent_days_seeded(days_back=14)
+            all_rows = _query_window()
+            raw_hoje = [r for r in all_rows if str(r.get("data") or "")[:10] == today]
+        except Exception as e:
+            logger.warning("Lazy seed de expedição falhou (não-fatal): %s", e)
+
     raw_d1 = [r for r in all_rows if str(r.get("data") or "")[:10] == dt_d1]
 
     expedicoes, stats, transitions, ignored_mock_rows = evaluate_expedicoes(
-        raw_hoje, today, include_mock=False
+        raw_hoje, today, include_mock=effective_include_mock
     )
-    real_d1 = [r for r in raw_d1 if not is_mock_expedicao_row(r)]
+    real_d1 = raw_d1 if effective_include_mock else [r for r in raw_d1 if not is_mock_expedicao_row(r)]
     expedicoes = enrich_expedicoes_with_d1(expedicoes, real_d1)
 
     alert_logs_batch: list[dict] = []
@@ -215,10 +238,17 @@ async def get_expedicoes_hoje(target_date: str | None = None, planta: str | None
 
 
 @router.get("/historico")
-async def get_historico(mes: int = None, ano: int = None, target_date: str | None = None, planta: str | None = None):
-    """Histórico mensal de expedições reais (exclui registros demonstrativos mock)."""
+async def get_historico(
+    mes: int = None,
+    ano: int = None,
+    target_date: str | None = None,
+    planta: str | None = None,
+    include_mock: bool | None = None,
+):
+    """Histórico mensal de expedições."""
     sb = get_supabase()
     planta_norm = normalize_planta(planta)
+    effective_include_mock = default_include_mock() if include_mock is None else include_mock
     query = sb.table("expedicao_diaria").select("*")
 
     if mes and ano:
@@ -236,16 +266,23 @@ async def get_historico(mes: int = None, ano: int = None, target_date: str | Non
         query = query.eq("planta", planta_norm)
 
     resp = query.order("data", desc=True).order("horario_planejado").limit(5000).execute()
-    rows = [r for r in (resp.data or []) if not is_mock_expedicao_row(r)]
+    rows = resp.data or []
+    if not effective_include_mock:
+        rows = [r for r in rows if not is_mock_expedicao_row(r)]
     return {"success": True, "data": rows}
 
 
 @router.get("/ranking")
-async def get_ranking(target_date: str | None = None, planta: str | None = None):
-    """Ranking de clientes por taxa de atraso (últimos 30 dias até target_date, exclui mock)."""
+async def get_ranking(
+    target_date: str | None = None,
+    planta: str | None = None,
+    include_mock: bool | None = None,
+):
+    """Ranking de clientes por taxa de atraso (últimos 30 dias até target_date)."""
     sb = get_supabase()
     dt_ref, today_str = normalize_target_date(target_date)
     planta_norm = normalize_planta(planta)
+    effective_include_mock = default_include_mock() if include_mock is None else include_mock
     thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
 
     q = (
@@ -257,7 +294,8 @@ async def get_ranking(target_date: str | None = None, planta: str | None = None)
     )
     if planta_norm:
         q = q.eq("planta", planta_norm)
-    data = [r for r in (q.execute().data or []) if not is_mock_expedicao_row(r)]
+    raw_data = q.execute().data or []
+    data = raw_data if effective_include_mock else [r for r in raw_data if not is_mock_expedicao_row(r)]
 
     clients: dict = {}
     for row in data:

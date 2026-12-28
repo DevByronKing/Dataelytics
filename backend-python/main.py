@@ -36,39 +36,34 @@ from app.core.seed_data import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup / shutdown lifecycle — zero automatic demo seeds against operational DB."""
+    """Startup / shutdown lifecycle — alimenta o sistema automaticamente via API FastAPI Python."""
     logger.info("Dataelytics Elis API iniciando...")
     init_supabase()
     local_db = is_using_local_db()
     logger.info("Banco conectado (modo=%s)", "local_sqlite" if local_db else "supabase")
 
-    enable_demo_seed = os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true"
-    allow_supabase_seed = os.getenv("ALLOW_SUPABASE_DEMO_SEED", "false").lower() == "true"
+    enable_demo_seed = os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true"
+    enable_user_seed = os.getenv("ENABLE_USER_SEED", "true").lower() == "true"
     is_serverless = bool(os.getenv("VERCEL"))
 
     if enable_demo_seed:
-        if not local_db and not allow_supabase_seed:
-            logger.warning(
-                "Proteção ativa: ENABLE_DEMO_SEED=true ignorado em Supabase operacional "
-                "(defina ALLOW_SUPABASE_DEMO_SEED=true apenas em ambiente de laboratório)."
-            )
-        else:
-            try:
-                if is_serverless and os.getenv("ENABLE_FULL_SEED", "").lower() != "true":
-                    ensure_recent_days_seeded(days_back=7)
-                else:
-                    seed_one_year()
-            except Exception as e:
-                logger.error("Seed operacional falhou (não-fatal): %s", e)
+        try:
+            if is_serverless and os.getenv("ENABLE_FULL_SEED", "").lower() != "true":
+                ensure_recent_days_seeded(days_back=14)
+            else:
+                seed_one_year()
+                ensure_recent_days_seeded(days_back=14)
+        except Exception as e:
+            logger.error("Seed operacional falhou (não-fatal): %s", e)
 
-            try:
-                seed_estoque()
-            except Exception as e:
-                logger.error("Seed de estoque falhou (não-fatal): %s", e)
+        try:
+            seed_estoque()
+        except Exception as e:
+            logger.error("Seed de estoque falhou (não-fatal): %s", e)
     else:
         logger.info("Seeds automáticos desativados (ENABLE_DEMO_SEED=false).")
 
-    if os.getenv("ENABLE_USER_SEED", "false").lower() == "true" and (local_db or allow_supabase_seed):
+    if enable_user_seed:
         try:
             seed_usuarios()
         except Exception as e:
@@ -193,5 +188,5 @@ async def health():
         "service": "Dataelytics Elis API",
         "database": db_status,
         "mode": "local_sqlite" if is_using_local_db() else "supabase",
-        "demo_seed_enabled": os.getenv("ENABLE_DEMO_SEED", "false").lower() == "true",
+        "demo_seed_enabled": os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true",
     }
