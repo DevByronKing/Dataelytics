@@ -146,7 +146,7 @@ export default function Expedicao() {
         horario_planejado: rotaHorario,
         peso_previsto_kg: rotaPeso,
         turno: turnoCalc,
-        planta: selectedPlant.name,
+        planta: selectedPlantFilter || 'CNN',
         observacoes: `[ROTA_AVULSA] ${rotaMotivo} | Veículo: ${veiculoSugerido} | Custo Extra: R$ ${custoEstimadoRota.toFixed(2)}`,
       })
       toast.success(

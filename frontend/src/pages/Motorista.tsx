@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth, canAccess } from '../contexts/AuthContext'
 import { useOperational } from '../contexts/OperationalContext'
 import { useToast } from '../contexts/ToastContext'
 import { useExpedicao } from '../hooks/useData'
 
 export default function Motorista() {
   const [searchParams] = useSearchParams()
+  const { user } = useAuth()
+  const backPath = canAccess(user?.perfil, '/logistica') ? '/logistica' : '/expedicao'
   const expParam = searchParams.get('exp') || ''
   const dateParam = searchParams.get('date') || ''
   const plantaParam = searchParams.get('planta') || ''
@@ -115,7 +118,7 @@ export default function Motorista() {
     <div className="min-h-screen min-h-[100dvh] bg-[#050810] flex flex-col items-center justify-start sm:justify-center p-0 sm:p-4 relative">
       <div className="w-full sm:max-w-[440px] px-4 py-3 sm:px-0 sm:py-0 sm:mb-4 flex items-center justify-between bg-[#050810]">
         <Link
-          to="/logistica"
+          to={backPath}
           className="text-xs font-bold px-3.5 py-2 rounded-lg no-underline transition-colors"
           style={{
             background: 'rgba(255,255,255,0.08)',
@@ -123,7 +126,7 @@ export default function Motorista() {
             border: '1px solid rgba(255,255,255,0.12)',
           }}
         >
-          ← Voltar à Logística
+          ← Voltar ao Painel
         </Link>
         <span className="text-[11px] font-mono text-[#00C9C5] font-semibold">
           LAST-MILE • {effectiveDate || 'HOJE'}

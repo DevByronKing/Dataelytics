@@ -358,20 +358,34 @@ async def get_ranking(
 
 
 @router.get("/cliente/{cliente_nome}")
-async def get_ficha_cliente(cliente_nome: str):
-    """Retorna ficha estratégica real de 30 dias do cliente selecionado."""
+async def get_ficha_cliente(
+    cliente_nome: str,
+    target_date: str | None = None,
+    planta: str | None = None,
+):
+    """Retorna ficha estratégica de 30 dias do cliente selecionado."""
     sb = get_supabase()
-    thirty_ago = (today_brt() - timedelta(days=30)).isoformat()
+    dt_ref, today_str = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
 
-    resp = (
-        sb.table("expedicao_diaria")
-        .select("*")
-        .eq("cliente", cliente_nome)
-        .gte("data", thirty_ago)
-        .order("data", desc=True)
-        .execute()
-    )
-    rows = resp.data or []
+    def _build_ficha_q():
+        q = (
+            sb.table("expedicao_diaria")
+            .select("*")
+            .eq("cliente", cliente_nome)
+            .gte("data", thirty_ago)
+            .lte("data", today_str)
+            .order("data", desc=True)
+            .order("id")
+        )
+        if planta_norm:
+            q = q.eq("planta", planta_norm)
+        return q
+
+    raw_rows = fetch_all_rows(_build_ficha_q)
+    effective_include_mock = default_include_mock()
+    rows = raw_rows if effective_include_mock else [r for r in raw_rows if not is_mock_expedicao_row(r)]
 
     nome_low = cliente_nome.lower()
     if any(k in nome_low for k in ("hospital", "maternidade", "clínica", "clinica", "upa", "rede d'or", "sírio", "cancer", "câncer")):
@@ -391,7 +405,7 @@ async def get_ficha_cliente(cliente_nome: str):
         segmento = "Industrial & Corporativo"
         contatos = [
             ("Eng. Fernando Rocha", "Coordenador de Facilities & EPI"),
-            (" Mariana Costa", "Gestora de Contratos Industriais"),
+            ("Mariana Costa", "Gestora de Contratos Industriais"),
         ]
 
     hash_idx = int(hashlib.md5(cliente_nome.encode("utf-8")).hexdigest()[:6], 16)
@@ -414,9 +428,13 @@ async def get_ficha_cliente(cliente_nome: str):
         risco = "Crítico"
 
     ocorrencias = []
-    for r in rows[:6]:
+    seen_occ: set[tuple[str, str]] = set()
+    for r in rows:
         dt_fmt = "/".join(reversed(str(r.get("data", ""))[:10].split("-")))
-        st = r.get("status")
+        st = str(r.get("status") or "")
+        occ_key = (dt_fmt, st)
+        if occ_key in seen_occ:
+            continue
         peso_r = int(float(r.get("peso_previsto_kg") or 0))
         h_plan = str(r.get("horario_planejado") or "")[:5]
         h_real = str(r.get("horario_real") or "")[:5]
@@ -430,6 +448,7 @@ async def get_ficha_cliente(cliente_nome: str):
                     "tipo": "danger",
                 }
             )
+            seen_occ.add(occ_key)
         elif obs and "[ROTA_AVULSA]" in str(obs):
             ocorrencias.append(
                 {
@@ -438,6 +457,7 @@ async def get_ficha_cliente(cliente_nome: str):
                     "tipo": "warning",
                 }
             )
+            seen_occ.add(occ_key)
         elif st == "concluido" and len(ocorrencias) < 3:
             ocorrencias.append(
                 {
@@ -446,6 +466,7 @@ async def get_ficha_cliente(cliente_nome: str):
                     "tipo": "ok",
                 }
             )
+            seen_occ.add(occ_key)
         if len(ocorrencias) >= 3:
             break
 
@@ -548,55 +569,83 @@ async def notificar_omnichannel(
 
 
 @router.post("/broadcast-atrasos")
-async def broadcast_atrasos(user: dict = Depends(require_operacional)):
-    """Dispara contingência omnichannel para todos os atrasos de hoje (Ação do Copiloto IA)."""
+async def broadcast_atrasos(
+    target_date: str | None = None,
+    planta: str | None = None,
+    user: dict = Depends(require_operacional),
+):
+    """Dispara contingência omnichannel para os atrasos da data/planta selecionada (Ação do Copiloto IA)."""
     sb = get_supabase()
-    today = today_iso()
+    _, today = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    effective_include_mock = default_include_mock()
     ts_brt = now_brt()
     protocolo = f"IA-{ts_brt.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
 
-    resp = (
-        sb.table("expedicao_diaria")
-        .select("*")
-        .eq("data", today)
-        .eq("status", "atrasado")
-        .order("horario_planejado")
-        .execute()
-    )
-    atrasados = resp.data or []
+    def _build_delay_q():
+        q = (
+            sb.table("expedicao_diaria")
+            .select("*")
+            .eq("data", today)
+            .order("horario_planejado")
+            .order("id")
+        )
+        if planta_norm:
+            q = q.eq("planta", planta_norm)
+        return q
 
-    linhas_clientes = [
-        f"• *{e['cliente']}* — previsto {str(e['horario_planejado'])[:5]} ({int(float(e.get('peso_previsto_kg') or 0))} kg)"
-        for e in atrasados
-    ]
+    raw_rows = fetch_all_rows(_build_delay_q)
+    evaluated_rows, _, _, _ = evaluate_expedicoes(
+        raw_rows, today, include_mock=effective_include_mock
+    )
+    atrasados = [e for e in evaluated_rows if e.get("status") == "atrasado"]
+
+    seen_clients: set[str] = set()
+    linhas_clientes: list[str] = []
+    for e in atrasados:
+        cli_key = f"{e['cliente']}::{str(e.get('horario_planejado') or '')[:5]}"
+        if cli_key in seen_clients:
+            continue
+        seen_clients.add(cli_key)
+        linhas_clientes.append(
+            f"• *{e['cliente']}* — previsto {str(e['horario_planejado'])[:5]} ({int(float(e.get('peso_previsto_kg') or 0))} kg)"
+        )
+        if len(linhas_clientes) >= 15:
+            break
+
+    extra_count = max(0, len(atrasados) - len(linhas_clientes))
+    extra_note = f"\n• _...e mais {extra_count} ocorrência(s) listadas na Central._" if extra_count > 0 else ""
+
+    planta_label = planta_norm or "Consolidado CNN"
     resumo_msg = (
         f"🤖 *CONTINGÊNCIA COPILOTO IA — DATAELYTICS ELIS*\n"
-        f"Protocolo: `{protocolo}` • Planta CNN ({ts_brt.strftime('%H:%M')} BRT)\n\n"
+        f"Protocolo: `{protocolo}` • Planta {planta_label} • Ref.: {today} ({ts_brt.strftime('%H:%M')} BRT)\n\n"
         + (
-            f"🚨 *{len(atrasados)} expedição(ões) em atraso crítico:*\n" + "\n".join(linhas_clientes)
+            f"🚨 *{len(atrasados)} expedição(ões) em atraso crítico:*\n" + "\n".join(linhas_clientes) + extra_note
             if atrasados
-            else "✅ Varredura concluída: nenhuma expedição atrasada no momento."
+            else "✅ Varredura concluída: nenhuma expedição atrasada para o filtro selecionado."
         )
         + "\n\n_Priorizar carregamento na doca e notificar supervisão logística._"
     )
 
-    tasks = []
-    for exp in atrasados:
-        tasks.append(disparar_canais_externos(resumo_msg))
-        try:
-            sb.table("alertas_log").insert(
-                {
-                    "expedicao_id": exp["id"],
-                    "tipo": "atrasado",
-                    "mensagem": f"🤖 [{protocolo}] Copiloto IA acionou contingência para {exp['cliente']}",
-                    "planta": exp.get("planta", "CNN"),
-                }
-            ).execute()
-        except Exception as e:
-            logger.error("Failed to log AI alert for %s: %s", exp["cliente"], e)
+    canais = await disparar_canais_externos(resumo_msg)
+    if "motor_agêntico_ia" not in canais:
+        canais.append("motor_agêntico_ia")
 
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+    if atrasados:
+        logs_batch = [
+            {
+                "expedicao_id": exp["id"],
+                "tipo": "atrasado",
+                "mensagem": f"🤖 [{protocolo}] Copiloto IA acionou contingência para {exp['cliente']}",
+                "planta": exp.get("planta", planta_norm or "CNN"),
+            }
+            for exp in atrasados[:25]
+        ]
+        try:
+            sb.table("alertas_log").insert(logs_batch).execute()
+        except Exception as e:
+            logger.error("Failed to batch-log AI alerts: %s", e)
 
     return {
         "success": True,
@@ -606,10 +655,10 @@ async def broadcast_atrasos(user: dict = Depends(require_operacional)):
             "timestamp": ts_brt.strftime("%d/%m/%Y %H:%M:%S"),
             "operador": user.get("email", "copiloto-ia@elis.com"),
             "titulo": f"Contingência IA ({len(atrasados)} carga(s) priorizada(s))",
-            "cliente": ", ".join(e["cliente"] for e in atrasados[:3]) or "Operação Geral CNN",
+            "cliente": ", ".join(dict.fromkeys(e["cliente"] for e in atrasados[:4])) or f"Operação Geral ({planta_label})",
             "mensagem": resumo_msg,
             "media_url": None,
-            "canais_acionados": ["central_alertas_datalytics", "motor_agêntico_ia"],
+            "canais_acionados": canais,
             "whatsapp_deeplink": _build_whatsapp_deeplink(resumo_msg),
         },
     }

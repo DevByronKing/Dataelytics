@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../lib/supabase'
+import { buildOperationalQuery } from '../lib/requestGuard'
+import { useOperational } from '../contexts/OperationalContext'
 
 interface ClientModalProps {
   clienteNome: string
@@ -22,6 +24,7 @@ interface FichaCliente {
 }
 
 export default function ClientModal({ clienteNome, onClose }: ClientModalProps) {
+  const { selectedDate, selectedPlantFilter } = useOperational()
   const [ficha, setFicha] = useState<FichaCliente | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -35,11 +38,12 @@ export default function ClientModal({ clienteNome, onClose }: ClientModalProps) 
 
   useEffect(() => {
     setLoading(true)
-    apiFetch<{ data: FichaCliente }>(`/expedicao/cliente/${encodeURIComponent(clienteNome)}`)
+    const qs = buildOperationalQuery({ targetDate: selectedDate, planta: selectedPlantFilter })
+    apiFetch<{ data: FichaCliente }>(`/expedicao/cliente/${encodeURIComponent(clienteNome)}${qs}`)
       .then(res => setFicha(res.data))
       .catch(() => setFicha(null))
       .finally(() => setLoading(false))
-  }, [clienteNome])
+  }, [clienteNome, selectedDate, selectedPlantFilter])
 
   const riskColor =
     ficha?.risco === 'Crítico'

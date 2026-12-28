@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import QRCode from 'qrcode'
 import type { Expedicao } from '../hooks/useData'
+import { useOperational } from '../contexts/OperationalContext'
 import { useToast } from '../contexts/ToastContext'
 
 interface QRCodeModalProps {
@@ -17,6 +18,7 @@ export default function QRCodeModal({
   selectedDate,
   initialExpId = '',
 }: QRCodeModalProps) {
+  const { selectedPlantFilter } = useOperational()
   const pendingOrAll = useMemo(() => {
     const pendentes = expedicoes.filter(e => e.status !== 'concluido')
     return pendentes.length > 0 ? pendentes : expedicoes
@@ -28,13 +30,17 @@ export default function QRCodeModal({
   const [svgMarkup, setSvgMarkup] = useState<string>('')
   const toast = useToast()
 
+  const selectedLoad = expedicoes.find(e => e.id === selectedExpId)
+
   const relativePath = useMemo(() => {
     const params = new URLSearchParams()
     if (selectedExpId) params.set('exp', selectedExpId)
     if (selectedDate) params.set('date', selectedDate)
+    const plantaQr = selectedLoad?.planta || selectedPlantFilter
+    if (plantaQr) params.set('planta', plantaQr)
     const qs = params.toString()
     return `/motorista${qs ? `?${qs}` : ''}`
-  }, [selectedExpId, selectedDate])
+  }, [selectedExpId, selectedDate, selectedLoad?.planta, selectedPlantFilter])
 
   const fullUrl = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://datalytics.vercel.app'
@@ -70,8 +76,6 @@ export default function QRCodeModal({
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
-
-  const selectedLoad = expedicoes.find(e => e.id === selectedExpId)
 
   return (
     <div className="kpi-modal-overlay" onClick={onClose}>

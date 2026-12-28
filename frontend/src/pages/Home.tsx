@@ -124,14 +124,15 @@ export default function Home() {
                   <Icons.ArrowUpRight className="w-4 h-4" />
                 </button>
               )}
-              <a
-                href="/tv"
-                className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:bg-white/20 flex items-center gap-2 no-underline"
+              <button
+                type="button"
+                onClick={() => navigate('/tv')}
+                className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl text-sm font-semibold text-white transition-all hover:bg-white/20 flex items-center gap-2"
                 style={{ background: 'rgba(255,255,255,.13)', border: '1px solid rgba(255,255,255,.3)' }}
               >
                 <Icons.Tv className="w-4 h-4" />
                 {t('home.ctaTV')}
-              </a>
+              </button>
             </div>
           </div>
 

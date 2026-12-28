@@ -606,7 +606,7 @@ export default function TVMode() {
                   <span className="sm:order-3">100%</span>
                 </div>
                 <span className="text-[11px] sm:text-base font-normal text-center sm:order-2">
-                  Fonte canônica: Saída real ÷ Entrada real (sem registros mock)
+                  Fonte canônica unificada: (Saída ÷ Entrada) × 100
                 </span>
               </div>
             </div>

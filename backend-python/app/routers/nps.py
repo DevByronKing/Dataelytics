@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException
 
+from app.core.metrics_engine import fetch_all_rows
 from app.core.models import NPSCreate
 from app.core.supabase_client import get_supabase
 from app.core.timezone import today_brt
@@ -41,8 +42,16 @@ async def get_resumo():
     sb = get_supabase()
     thirty_ago = (today_brt() - timedelta(days=30)).isoformat()
 
-    resp = sb.table("historico_nps").select("*").gte("created_at", thirty_ago).execute()
-    data = resp.data or []
+    def _build_nps_q():
+        return (
+            sb.table("historico_nps")
+            .select("*")
+            .gte("created_at", thirty_ago)
+            .order("created_at", desc=True)
+            .order("id")
+        )
+
+    data = fetch_all_rows(_build_nps_q)
 
     if not data:
         return {

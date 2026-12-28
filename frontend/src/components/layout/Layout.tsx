@@ -164,13 +164,6 @@ export default function Layout() {
                       {expanded && <span className="truncate">{label(path)}</span>}
                     </>
                   )
-                  if (path === '/tv') {
-                    return (
-                      <a key={path} href={path} className="sidebar-link" title={label(path)}>
-                        {content}
-                      </a>
-                    )
-                  }
                   return (
                     <NavLink
                       key={path}
@@ -240,7 +233,7 @@ export default function Layout() {
                 {ALL_PATHS.includes(location.pathname) ? label(location.pathname) : 'Dashboard'}
               </h2>
               <p className="hdr-sub text-[11px] hidden md:block truncate capitalize">
-                {new Date().toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                {new Date(`${effectiveDateValue}T12:00:00`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
               </p>
             </div>
           </div>
