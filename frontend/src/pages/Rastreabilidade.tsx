@@ -1,199 +1,123 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import ClientModal from '../components/ClientModal'
 import DatePicker from '../components/DatePicker'
-
-// ===========================================================
-// MOCK DATA — Simulando leituras do sistema RFID da planta
-// Quando a integração real for feita, estes dados virão do
-// banco de dados, alimentados pelos leitores RFID em cada setor.
-// ===========================================================
+import ConfirmConcluirModal, { type ConfirmConcluirTarget } from '../components/ConfirmConcluirModal'
+import QRCodeModal from '../components/QRCodeModal'
+import {
+  OperationalDataQualityBanner,
+  OperationalErrorAlert,
+  OperationalSkeleton,
+  OperationalSyncBanner,
+} from '../components/OperationalLoader'
+import { useAuth } from '../contexts/AuthContext'
+import { useOperational } from '../contexts/OperationalContext'
+import { useToast } from '../contexts/ToastContext'
+import { useExpedicao, useProducao, type Expedicao } from '../hooks/useData'
 
 type Stage = 'sujo' | 'lavando' | 'secando' | 'dobrando' | 'disponivel'
 
-interface ClienteLote {
-  id: string
-  cliente: string
-  contrato: string
-  meta_expedicao_pcs: number
-  sujo: number
-  lavando: number
-  secando: number
-  dobrando: number
-  disponivel: number
-  ultima_leitura: string
-}
-
-const MOCK_LOTES: ClienteLote[] = [
-  {
-    id: '1',
-    cliente: 'Hospital Galileu',
-    contrato: 'HG-2024-001',
-    meta_expedicao_pcs: 1000,
-    sujo: 0,
-    lavando: 120,
-    secando: 80,
-    dobrando: 50,
-    disponivel: 750,
-    ultima_leitura: '11:22',
-  },
-  {
-    id: '2',
-    cliente: "Rede D'Or São Luiz",
-    contrato: 'RD-2024-007',
-    meta_expedicao_pcs: 1500,
-    sujo: 200,
-    lavando: 300,
-    secando: 150,
-    dobrando: 200,
-    disponivel: 650,
-    ultima_leitura: '11:18',
-  },
-  {
-    id: '3',
-    cliente: 'UPA Central',
-    contrato: 'UPA-2024-003',
-    meta_expedicao_pcs: 400,
-    sujo: 0,
-    lavando: 0,
-    secando: 0,
-    dobrando: 20,
-    disponivel: 380,
-    ultima_leitura: '11:30',
-  },
-  {
-    id: '4',
-    cliente: 'Hospital Santa Maria',
-    contrato: 'HSM-2024-012',
-    meta_expedicao_pcs: 800,
-    sujo: 100,
-    lavando: 200,
-    secando: 250,
-    dobrando: 100,
-    disponivel: 150,
-    ultima_leitura: '11:05',
-  },
-  {
-    id: '5',
-    cliente: 'Clínica São Rafael',
-    contrato: 'CSR-2024-005',
-    meta_expedicao_pcs: 300,
-    sujo: 0,
-    lavando: 0,
-    secando: 30,
-    dobrando: 40,
-    disponivel: 230,
-    ultima_leitura: '11:28',
-  },
-]
-
 const STAGES: { key: Stage; label: string; icon: string; color: string; bg: string }[] = [
-  { key: 'sujo',       label: 'Sujo / Recepção', icon: '📥', color: '#ef4444', bg: 'rgba(239,68,68,0.1)' },
-  { key: 'lavando',    label: 'Lavagem',          icon: '🧼', color: '#3b82f6', bg: 'rgba(59,130,246,0.1)' },
-  { key: 'secando',    label: 'Secagem',           icon: '🌀', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
-  { key: 'dobrando',   label: 'Dobragem/Calandria',icon: '👔', color: '#8b5cf6', bg: 'rgba(139,92,246,0.1)' },
-  { key: 'disponivel', label: 'Disponível',        icon: '✅', color: '#10b981', bg: 'rgba(16,185,129,0.1)' },
+  { key: 'sujo',       label: 'Sujo / Recepção',    icon: '📥', color: '#ef4444', bg: 'rgba(239,68,68,0.1)' },
+  { key: 'lavando',    label: 'Lavagem',            icon: '🧼', color: '#3b82f6', bg: 'rgba(59,130,246,0.1)' },
+  { key: 'secando',    label: 'Secagem',            icon: '🌀', color: '#f59e0b', bg: 'rgba(245,158,11,0.1)' },
+  { key: 'dobrando',   label: 'Dobragem/Calandria', icon: '👔', color: '#06b6d4', bg: 'rgba(6,182,212,0.1)' },
+  { key: 'disponivel', label: 'Disponível',         icon: '✅', color: '#10b981', bg: 'rgba(16,185,129,0.1)' },
 ]
 
-// Anima a contagem para simular atualização em tempo real
-function useAnimatedValue(target: number) {
-  const [value, setValue] = useState(target)
-  useEffect(() => {
-    const delta = Math.floor(Math.random() * 5 - 2) // ±2 kg de variação simulada
-    const timeout = setTimeout(() => setValue(Math.max(0, target + delta)), Math.random() * 4000 + 2000)
-    return () => clearTimeout(timeout)
-  }, [value, target])
-  return value
-}
-
-function KgBar({ value, total, color }: { value: number; total: number; color: string }) {
-  const pct = total > 0 ? Math.min(100, (value / total) * 100) : 0
-  return (
-    <div className="flex items-center gap-2 mt-1">
-      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}>
-        <div
-          className="h-full rounded-full transition-all duration-700"
-          style={{ width: `${pct}%`, background: color, boxShadow: `0 0 6px ${color}88` }}
-        />
-      </div>
-      <span className="text-[10px] font-mono w-8 text-right" style={{ color: 'var(--color-text-muted)' }}>
-        {pct.toFixed(0)}%
-      </span>
-    </div>
-  )
-}
-
-function StageCell({ kg, totalMeta, stage }: { kg: number; totalMeta: number; stage: typeof STAGES[0] }) {
-  const animated = useAnimatedValue(kg)
-  return (
-    <div className="flex flex-col items-center gap-1 px-3 py-2 rounded-xl" style={{ background: animated > 0 ? stage.bg : 'transparent', minWidth: 90 }}>
-      <span className="text-base">{stage.icon}</span>
-      <span className="font-mono font-bold text-sm" style={{ color: animated > 0 ? stage.color : 'var(--color-text-muted)' }}>
-        {animated.toLocaleString('pt-BR')} <span className="text-[10px] font-normal">pçs</span>
-      </span>
-      {animated > 0 && (
-        <KgBar value={animated} total={totalMeta} color={stage.color} />
-      )}
-    </div>
-  )
+const STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
+  concluido: { label: 'Expedido / Concluído', color: '#10b981', bg: 'rgba(16,185,129,0.12)' },
+  atrasado:  { label: 'Atrasado',             color: '#ef4444', bg: 'rgba(239,68,68,0.12)' },
+  proximo:   { label: 'Próximo (≤30m)',       color: '#f59e0b', bg: 'rgba(245,158,11,0.12)' },
+  no_prazo:  { label: 'No Prazo',             color: '#009B98', bg: 'rgba(0,155,152,0.12)' },
+  pendente:  { label: 'Pendente',             color: '#64748b', bg: 'rgba(100,116,139,0.12)' },
 }
 
 export default function Rastreabilidade() {
+  const { user } = useAuth()
+  const toast = useToast()
+  const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
+  const {
+    expedicoes,
+    stats,
+    loading: loadingExp,
+    refreshing: refreshingExp,
+    error: errorExp,
+    refetch: refetchExp,
+    concluir,
+  } = useExpedicao(selectedDate, selectedPlantFilter)
+  const {
+    resumo,
+    qualidadeDados,
+    loading: loadingProd,
+    refreshing: refreshingProd,
+    error: errorProd,
+    refetch: refetchProd,
+  } = useProducao(selectedDate, selectedPlantFilter)
+
   const [selectedClient, setSelectedClient] = useState<string | null>(null)
   const [selectedStageFilter, setSelectedStageFilter] = useState<Stage | 'todos'>('todos')
-  const [time, setTime] = useState(new Date())
-  const [pulse, setPulse] = useState(false)
-  const [viewMode, setViewMode] = useState<'gestor' | 'expedidor'>('gestor')
-  const [cargas, setCargas] = useState<Record<string, { confirmado: boolean; horario: string }>>({}) 
-  const [selectedDate, setSelectedDate] = useState<string>('') 
-
-  // Relógio + pulso de "leitura RFID simulada"
-  useEffect(() => {
-    const t = setInterval(() => {
-      setTime(new Date())
-      setPulse(true)
-      setTimeout(() => setPulse(false), 500)
-    }, 3000)
-    return () => clearInterval(t)
-  }, [])
-
-  const filtered = selectedStageFilter === 'todos'
-    ? MOCK_LOTES
-    : MOCK_LOTES.filter(l => l[selectedStageFilter] > 0)
-
-  // Totalizadores da planta
-  const totals = MOCK_LOTES.reduce(
-    (acc, l) => ({
-      sujo: acc.sujo + l.sujo,
-      lavando: acc.lavando + l.lavando,
-      secando: acc.secando + l.secando,
-      dobrando: acc.dobrando + l.dobrando,
-      disponivel: acc.disponivel + l.disponivel,
-    }),
-    { sujo: 0, lavando: 0, secando: 0, dobrando: 0, disponivel: 0 }
+  const [viewMode, setViewMode] = useState<'gestor' | 'expedidor'>(() =>
+    user?.perfil === 'expedidor' ? 'expedidor' : 'gestor'
   )
-  const totalNaPlanta = Object.values(totals).reduce((a, b) => a + b, 0)
+  const [confirmTarget, setConfirmTarget] = useState<ConfirmConcluirTarget | null>(null)
+  const [qrModalExpId, setQrModalExpId] = useState<string | null>(null)
 
-  // Total de tags RFID lidas (soma de todas as peças em todos os setores)
-  const totalTags = MOCK_LOTES.reduce(
-    (acc, l) => acc + l.sujo + l.lavando + l.secando + l.dobrando + l.disponivel, 0
-  )
+  const isLoading = loadingExp || loadingProd
+  const isRefreshing = refreshingExp || refreshingProd
+  const loadError = errorExp || errorProd
+
+  const handleConfirmConcluir = async (id: string, pesoConfirmado: number) => {
+    const cliente = confirmTarget?.cliente || 'Contrato'
+    try {
+      const res = await concluir(id, pesoConfirmado)
+      setConfirmTarget(null)
+      if (res?.already_concluded) {
+        toast.info(`Carga de ${cliente} já estava concluída`, 'Nenhuma saída duplicada foi registrada.')
+      } else {
+        toast.success(
+          `Carga de ${cliente} expedida!`,
+          `${pesoConfirmado.toLocaleString('pt-BR')} kg sincronizados com Dashboard, Produção e Expedição.`
+        )
+      }
+    } catch (e) {
+      toast.error('Falha ao concluir expedição', e instanceof Error ? e.message : 'Verifique sua permissão.')
+    }
+  }
+
+  const openConfirm = (exp: Expedicao) => {
+    setConfirmTarget({
+      id: exp.id,
+      cliente: exp.cliente,
+      horario_planejado: exp.horario_planejado,
+      peso_previsto_kg: exp.peso_previsto_kg,
+      origemLabel: 'Rastreabilidade RFID — Liberação de Doca',
+    })
+  }
+
+  const activeStageMeta = STAGES.find(s => s.key === selectedStageFilter)
 
   return (
-    <div className="space-y-6" style={{ animation: 'var(--animate-in)' }}>
-
+    <div className="space-y-4 sm:space-y-6" style={{ animation: 'var(--animate-in)' }}>
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: 'var(--color-text-primary)' }}>
-          Rastreabilidade RFID
-        </h2>
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
+        <div>
+          <h2 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+            Rastreabilidade RFID da Planta
+          </h2>
+          <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
+            {selectedPlant.name} ({selectedPlant.uf}) • Fluxo operacional por etapas e cargas reais da programação
+          </p>
+        </div>
+
+        <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
           <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
-          
+
           {/* Toggle de Visão */}
-          <div className="flex rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-subtle)' }}>
+          <div className="flex flex-1 sm:flex-initial rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-subtle)' }}>
             <button
+              type="button"
               onClick={() => setViewMode('gestor')}
-              className="px-4 py-2 text-xs font-bold transition-all"
+              className="flex-1 sm:flex-initial px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap"
               style={{
                 background: viewMode === 'gestor' ? 'var(--color-elis-teal)' : 'var(--color-surface-2)',
                 color: viewMode === 'gestor' ? 'white' : 'var(--color-text-muted)',
@@ -202,8 +126,9 @@ export default function Rastreabilidade() {
               🏭 Gestor
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('expedidor')}
-              className="px-4 py-2 text-xs font-bold transition-all"
+              className="flex-1 sm:flex-initial px-3.5 py-2 text-xs font-bold transition-all whitespace-nowrap"
               style={{
                 background: viewMode === 'expedidor' ? '#f59e0b' : 'var(--color-surface-2)',
                 color: viewMode === 'expedidor' ? 'white' : 'var(--color-text-muted)',
@@ -212,320 +137,516 @@ export default function Rastreabilidade() {
               🚚 Expedidor
             </button>
           </div>
-          {/* Indicador de leitura RFID */}
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
-            <div
-              className="w-2.5 h-2.5 rounded-full transition-all duration-300"
-              style={{
-                background: pulse ? '#10b981' : 'rgba(16,185,129,0.3)',
-                boxShadow: pulse ? '0 0 8px #10b981' : 'none',
-              }}
-            />
-            <span className="text-xs font-mono font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-              RFID • {time.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+
+          <button
+            type="button"
+            onClick={() => setQrModalExpId('')}
+            className="px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+            style={{
+              background: 'rgba(0, 155, 152, 0.14)',
+              color: 'var(--color-elis-teal)',
+              border: '1px solid rgba(0, 155, 152, 0.35)',
+            }}
+          >
+            📱 QR Motorista
+          </button>
+
+          {/* Status real da fonte RFID */}
+          <div
+            className="flex items-center gap-2 px-3 py-2 rounded-lg"
+            style={{ background: 'var(--color-surface-2)', border: '1px solid rgba(245,158,11,0.35)' }}
+          >
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: '#f59e0b' }} />
+            <span className="text-xs font-mono font-medium whitespace-nowrap" style={{ color: '#f59e0b' }}>
+              RFID: sem fonte ativa
             </span>
-          </div>
-          <div className="px-3 py-2 rounded-lg text-xs font-bold" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)', border: '1px solid rgba(0,155,152,0.3)' }}>
-            {totalNaPlanta.toLocaleString('pt-BR')} peças na planta
           </div>
         </div>
       </div>
 
-      {/* ============================================================ */}
-      {/* VISÃO EXPEDIDOR */}
-      {/* ============================================================ */}
-      {viewMode === 'expedidor' && (
-        <div style={{ animation: 'var(--animate-in)' }}>
-          {/* Banner orientativo */}
-          <div className="flex items-center gap-3 p-4 rounded-xl mb-4" style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)' }}>
-            <span className="text-2xl">🚚</span>
-            <div>
-              <p className="text-sm font-bold" style={{ color: '#f59e0b' }}>Painel do Expedidor — Verificação de Carga (Regra 94%)</p>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>Confira se há peças suficientes disponíveis antes de liberar o caminhão. Mínimo: 94% do contrato.</p>
-            </div>
-          </div>
+      {/* Explicit Honest RFID Source Banner */}
+      <div
+        className="rounded-xl p-3.5 sm:p-4 flex items-start gap-3 border-l-4"
+        style={{
+          background: 'rgba(245, 158, 11, 0.08)',
+          border: '1px solid rgba(245, 158, 11, 0.28)',
+          borderLeftColor: '#f59e0b',
+        }}
+      >
+        <span className="text-xl shrink-0">📡</span>
+        <div className="min-w-0 space-y-1">
+          <p className="text-xs sm:text-sm font-bold" style={{ color: '#f59e0b' }}>
+            Leituras RFID por peça/etapa indisponíveis — aguardando tabela/view no Supabase
+          </p>
+          <p className="text-xs leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+            Nenhuma fonte de portais UHF/RFID foi encontrada no schema atual (<code className="font-mono">setup.sql</code> / API).
+            Os contadores por setor permanecem exibidos como <strong>— (indisponível)</strong> sem dados fictícios.
+            Para integrar leituras reais, informe o nome da tabela/view RFID e os campos (ex.: <code className="font-mono">cliente, setor/etapa, quantidade_pecas, data, planta, lido_em</code>).
+            Abaixo são exibidos os <strong>contratos reais</strong> da programação (<code className="font-mono">expedicao_diaria</code>).
+          </p>
+        </div>
+      </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {MOCK_LOTES.map(lote => {
-              const pct = lote.meta_expedicao_pcs > 0 ? (lote.disponivel / lote.meta_expedicao_pcs) * 100 : 0
-              const minimo = Math.ceil(lote.meta_expedicao_pcs * 0.94)
-              const faltam = Math.max(0, minimo - lote.disponivel)
-              const isGo = pct >= 94
-              const isWarn = pct >= 75 && pct < 94
-              const isRisk = pct < 75
-              const jaConfirmado = cargas[lote.id]?.confirmado
+      <OperationalSyncBanner loading={isLoading} refreshing={isRefreshing} moduleName="a Rastreabilidade RFID" />
 
-              const statusColor = jaConfirmado ? '#10b981' : isGo ? '#10b981' : isWarn ? '#f59e0b' : '#ef4444'
-              const statusBg = jaConfirmado ? 'rgba(16,185,129,0.08)' : isGo ? 'rgba(16,185,129,0.08)' : isWarn ? 'rgba(245,158,11,0.08)' : 'rgba(239,68,68,0.08)'
-              const statusBorder = jaConfirmado ? 'rgba(16,185,129,0.3)' : isGo ? 'rgba(16,185,129,0.3)' : isWarn ? 'rgba(245,158,11,0.3)' : 'rgba(239,68,68,0.4)'
-              const statusLabel = jaConfirmado ? '✅ CARGA CONFIRMADA' : isGo ? '✅ LIBERAR CARGA' : isWarn ? '⏳ AGUARDAR' : '🚨 RISCO — ACIONAR SUPERVISOR'
+      <OperationalErrorAlert
+        error={loadError}
+        contextLabel="a rastreabilidade / expedição"
+        onRetry={() => {
+          refetchExp()
+          refetchProd()
+        }}
+      />
 
-              return (
-                <div
-                  key={lote.id}
-                  className="card-glass rounded-2xl overflow-hidden"
-                  style={{ border: `2px solid ${statusBorder}`, background: statusBg }}
-                >
-                  {/* Status Banner */}
-                  <div className="px-4 py-2 flex items-center justify-between" style={{ background: statusColor + '22' }}>
-                    <span className="text-xs font-extrabold tracking-wider" style={{ color: statusColor }}>
-                      {statusLabel}
-                    </span>
-                    {jaConfirmado && (
-                      <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                        {cargas[lote.id].horario}
-                      </span>
-                    )}
-                  </div>
+      {isLoading ? (
+        <OperationalSkeleton kpiCount={5} />
+      ) : (
+        <>
+          <OperationalDataQualityBanner qualidade={qualidadeDados} />
 
-                  <div className="p-5">
-                    {/* Cliente */}
-                    <button
-                      onClick={() => setSelectedClient(lote.cliente)}
-                      className="font-bold text-lg text-left hover:underline mb-1 block"
-                      style={{ color: 'var(--color-text-primary)' }}
-                    >
-                      {lote.cliente}
-                    </button>
-                    <p className="text-[10px] font-mono mb-4" style={{ color: 'var(--color-text-muted)' }}>
-                      {lote.contrato} • última leitura RFID: {lote.ultima_leitura}
-                    </p>
+          {/* ============================================================ */}
+          {/* VISÃO EXPEDIDOR (contratos reais + status RFID honesto)       */}
+          {/* ============================================================ */}
+          {viewMode === 'expedidor' && (
+            <div style={{ animation: 'var(--animate-in)' }}>
+              <div
+                className="flex items-start sm:items-center gap-3 p-3.5 sm:p-4 rounded-xl mb-4"
+                style={{ background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)' }}
+              >
+                <span className="text-2xl shrink-0">🚚</span>
+                <div>
+                  <p className="text-xs sm:text-sm font-bold" style={{ color: '#f59e0b' }}>
+                    Painel do Expedidor — Conferência de Cargas Reais ({stats.concluidos}/{stats.total} concluídas)
+                  </p>
+                  <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--color-text-muted)' }}>
+                    Conferência de peças via RFID aguardando integração. Você já pode liberar/concluir rotas reais com confirmação explícita ou enviar o QR Code ao motorista.
+                  </p>
+                </div>
+              </div>
 
-                    {/* Números grandes */}
-                    <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
-                      <div className="text-center">
-                        <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Disponível</p>
-                        <p className="text-lg sm:text-2xl font-mono font-extrabold" style={{ color: statusColor }}>
-                          {lote.disponivel.toLocaleString('pt-BR')}
-                        </p>
-                        <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>peças</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Mínimo (94%)</p>
-                        <p className="text-lg sm:text-2xl font-mono font-extrabold" style={{ color: 'var(--color-text-secondary)' }}>
-                          {minimo.toLocaleString('pt-BR')}
-                        </p>
-                        <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>peças</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-[10px] uppercase font-bold mb-1" style={{ color: 'var(--color-text-muted)' }}>Contrato</p>
-                        <p className="text-lg sm:text-2xl font-mono font-extrabold" style={{ color: 'var(--color-text-secondary)' }}>
-                          {lote.meta_expedicao_pcs.toLocaleString('pt-BR')}
-                        </p>
-                        <p className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>peças</p>
-                      </div>
-                    </div>
+              {expedicoes.length === 0 ? (
+                <div className="card-glass p-8 text-center text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                  Nenhuma carga real cadastrada em <code className="font-mono">expedicao_diaria</code> para a data e planta selecionadas.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {expedicoes.map(exp => {
+                    const isDone = exp.status === 'concluido'
+                    const stMeta = STATUS_META[exp.status] || STATUS_META.pendente
+                    const hasCheckin = Boolean(exp.observacoes?.includes('[CHECKIN_DOCA'))
+                    const hasBaixaMobile = Boolean(exp.observacoes?.includes('[BAIXA_MOBILE'))
 
-                    {/* Barra de progresso */}
-                    <div className="mb-2">
-                      <div className="flex justify-between text-[10px] mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                        <span>Progresso</span>
-                        <span className="font-mono font-bold" style={{ color: statusColor }}>{pct.toFixed(1)}%</span>
-                      </div>
-                      <div className="w-full h-4 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                        {/* Barra de fundo cinza até 100% */}
-                        <div className="relative h-full">
-                          <div
-                            className="absolute inset-y-0 left-0 rounded-full transition-all duration-700"
-                            style={{ width: `${Math.min(100, pct)}%`, background: statusColor, boxShadow: `0 0 10px ${statusColor}88` }}
-                          />
-                          {/* Marcador de 94% */}
-                          <div className="absolute inset-y-0" style={{ left: '94%', width: '2px', background: 'rgba(255,255,255,0.5)' }} />
-                        </div>
-                      </div>
-                      <div className="flex justify-between text-[9px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                        <span>0</span>
-                        <span style={{ marginLeft: '88%' }}>94%</span>
-                      </div>
-                    </div>
-
-                    {/* Faltam X peças */}
-                    {!isGo && !jaConfirmado && (
-                      <div className="text-xs text-center py-1.5 rounded-lg mb-3" style={{ background: 'rgba(245,158,11,0.1)', color: '#f59e0b' }}>
-                        ⏳ Faltam <strong>{faltam.toLocaleString('pt-BR')} peças</strong> para atingir 94%
-                        {lote.dobrando > 0 && (
-                          <span style={{ color: 'var(--color-text-muted)' }}> ({lote.dobrando} pçs na dobragem)</span>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Botão de ação */}
-                    {!jaConfirmado ? (
-                      <button
-                        disabled={!isGo}
-                        onClick={() => {
-                          const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                          setCargas(prev => ({ ...prev, [lote.id]: { confirmado: true, horario: agora } }))
-                        }}
-                        className="w-full py-3 rounded-xl font-extrabold text-sm transition-all"
+                    return (
+                      <div
+                        key={exp.id}
+                        className="card-glass rounded-2xl overflow-hidden flex flex-col"
                         style={{
-                          background: isGo ? '#10b981' : 'rgba(255,255,255,0.05)',
-                          color: isGo ? 'white' : 'var(--color-text-muted)',
-                          cursor: isGo ? 'pointer' : 'not-allowed',
-                          boxShadow: isGo ? '0 4px 14px rgba(16,185,129,0.4)' : 'none',
+                          border: `2px solid ${isDone ? 'rgba(16,185,129,0.35)' : stMeta.color + '44'}`,
+                          background: isDone ? 'rgba(16,185,129,0.06)' : 'var(--color-surface-1)',
                         }}
                       >
-                        {isGo ? '✅ Confirmar Liberação de Carga' : '🔒 Aguardando peças...'}
-                      </button>
-                    ) : (
-                      <div className="w-full py-3 rounded-xl text-center text-sm font-bold" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}>
-                        🚚 Carga liberada às {cargas[lote.id].horario}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
+                        <div
+                          className="px-4 py-2 flex items-center justify-between gap-2"
+                          style={{ background: stMeta.bg }}
+                        >
+                          <span className="text-[11px] sm:text-xs font-extrabold tracking-wider" style={{ color: stMeta.color }}>
+                            {stMeta.label.toUpperCase()}
+                          </span>
+                          <span className="text-[10px] font-mono shrink-0" style={{ color: 'var(--color-text-muted)' }}>
+                            {exp.horario_real ? `Real ${exp.horario_real.slice(0, 5)}` : `Prev ${exp.horario_planejado?.slice(0, 5)}`}
+                          </span>
+                        </div>
 
-      {/* Pipeline Visual — Totais da Planta (Visão Gestor) */}
-      {viewMode === 'gestor' && <div className="card-glass p-4 sm:p-6" style={{ animation: 'var(--animate-in)' }}>
-        <h3 className="text-sm font-semibold mb-5 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
-          🏭 Visão Geral da Planta — Fluxo Total por Setor
-        </h3>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-stretch gap-2.5 lg:gap-0">
-          {STAGES.map((stage, i) => {
-            const val = totals[stage.key]
-            const pct = totalNaPlanta > 0 ? (val / totalNaPlanta) * 100 : 0
-            return (
-              <div key={stage.key} className="flex items-center lg:flex-1">
-                <button
-                  onClick={() => setSelectedStageFilter(selectedStageFilter === stage.key ? 'todos' : stage.key)}
-                  className={`w-full flex-1 flex flex-col items-center gap-2 p-3 sm:p-4 rounded-2xl border-2 transition-all hover:scale-[1.02] cursor-pointer ${selectedStageFilter === stage.key ? 'scale-[1.02]' : ''}`}
-                  style={{
-                    background: selectedStageFilter === stage.key ? stage.bg : 'var(--color-surface-2)',
-                    borderColor: selectedStageFilter === stage.key ? stage.color : 'var(--border-subtle)',
-                    boxShadow: selectedStageFilter === stage.key ? `0 0 20px ${stage.color}44` : 'none',
-                  }}
-                >
-                  <span className="text-2xl">{stage.icon}</span>
-                  <span className="text-[11px] font-bold text-center leading-tight" style={{ color: 'var(--color-text-muted)' }}>
-                    {stage.label}
+                        <div className="p-4 sm:p-5 flex-1 flex flex-col">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedClient(exp.cliente)}
+                            className="font-bold text-base sm:text-lg text-left hover:underline mb-1 block"
+                            style={{ color: 'var(--color-text-primary)' }}
+                          >
+                            {exp.cliente}
+                          </button>
+                          <p className="text-[10px] font-mono mb-3" style={{ color: 'var(--color-text-muted)' }}>
+                            Planta {exp.planta || 'CNN'} • Turno {exp.turno || '—'}
+                          </p>
+
+                          {(hasCheckin || hasBaixaMobile) && (
+                            <div className="flex flex-wrap gap-1.5 mb-3">
+                              {hasCheckin && !isDone && (
+                                <span
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                  style={{ background: 'rgba(0,155,152,0.16)', color: 'var(--color-elis-teal)' }}
+                                >
+                                  📍 Check-in na Doca
+                                </span>
+                              )}
+                              {hasBaixaMobile && (
+                                <span
+                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                  style={{ background: 'rgba(16,185,129,0.16)', color: '#10b981' }}
+                                >
+                                  📱 Baixa via App Motorista
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="grid grid-cols-3 gap-2 mb-4">
+                            <div className="text-center p-2 rounded-xl" style={{ background: 'var(--color-surface-2)' }}>
+                              <p className="text-[10px] uppercase font-bold mb-0.5" style={{ color: 'var(--color-text-muted)' }}>Previsto</p>
+                              <p className="text-sm font-mono font-extrabold" style={{ color: 'var(--color-text-primary)' }}>
+                                {(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')}
+                              </p>
+                              <p className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>kg</p>
+                            </div>
+                            <div className="text-center p-2 rounded-xl" style={{ background: 'var(--color-surface-2)' }}>
+                              <p className="text-[10px] uppercase font-bold mb-0.5" style={{ color: 'var(--color-text-muted)' }}>Expedido</p>
+                              <p className="text-sm font-mono font-extrabold" style={{ color: isDone ? '#10b981' : 'var(--color-text-muted)' }}>
+                                {isDone ? (exp.peso_expedido_kg || 0).toLocaleString('pt-BR') : '—'}
+                              </p>
+                              <p className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>kg</p>
+                            </div>
+                            <div className="text-center p-2 rounded-xl" style={{ background: 'rgba(245,158,11,0.08)' }}>
+                              <p className="text-[10px] uppercase font-bold mb-0.5" style={{ color: '#f59e0b' }}>RFID</p>
+                              <p className="text-sm font-mono font-extrabold" style={{ color: '#f59e0b' }}>—</p>
+                              <p className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>sem fonte</p>
+                            </div>
+                          </div>
+
+                          <div className="mt-auto space-y-2">
+                            {!isDone ? (
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openConfirm(exp)}
+                                  className="flex-1 py-2.5 px-3 rounded-xl font-extrabold text-xs text-white transition-all hover:scale-[1.01]"
+                                  style={{ background: '#10b981' }}
+                                >
+                                  ✅ Liberar & Concluir Rota
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQrModalExpId(exp.id)}
+                                  className="px-3 py-2.5 rounded-xl text-xs font-bold shrink-0"
+                                  style={{
+                                    background: 'var(--color-surface-2)',
+                                    color: 'var(--color-elis-teal)',
+                                    border: '1px solid rgba(0,155,152,0.3)',
+                                  }}
+                                  title="Abrir QR Code desta carga"
+                                >
+                                  📱 QR
+                                </button>
+                              </div>
+                            ) : (
+                              <div
+                                className="w-full py-2.5 rounded-xl text-center text-xs font-bold"
+                                style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981' }}
+                              >
+                                🚚 Concluída às {exp.horario_real?.slice(0, 5) || '—'} ({(exp.peso_expedido_kg || 0).toLocaleString('pt-BR')} kg)
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ============================================================ */}
+          {/* VISÃO GESTOR — Pipeline 5 Etapas (RFID indisponível) + Cargas */}
+          {/* ============================================================ */}
+          {viewMode === 'gestor' && (
+            <>
+              <div className="card-glass p-4 sm:p-6" style={{ animation: 'var(--animate-in)' }}>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4 sm:mb-5">
+                  <h3 className="text-sm font-semibold m-0 flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
+                    🏭 Visão Geral da Planta — Pipeline por Setor (5 Etapas)
+                  </h3>
+                  <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-full" style={{ background: 'rgba(245,158,11,0.12)', color: '#f59e0b' }}>
+                    Telemetria RFID: Indisponível
                   </span>
-                  <span className="text-lg sm:text-xl font-mono font-extrabold" style={{ color: stage.color }}>
-                    {val.toLocaleString('pt-BR')}
-                  </span>
-                  <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                    pçs • {pct.toFixed(1)}%
-                  </span>
-                  <div className="w-full h-1.5 rounded-full overflow-hidden mt-1" style={{ background: 'var(--color-surface-3)' }}>
-                    <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: stage.color }} />
-                  </div>
-                </button>
-                {i < STAGES.length - 1 && (
-                  <div className="hidden lg:flex flex-col items-center px-1" style={{ color: 'var(--color-text-muted)' }}>
-                    <span className="text-xl">→</span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-stretch gap-2.5 lg:gap-0">
+                  {STAGES.map((stage, i) => {
+                    const isLast = i === STAGES.length - 1
+                    const isSelected = selectedStageFilter === stage.key
+                    return (
+                      <div
+                        key={stage.key}
+                        className={`flex items-center lg:flex-1 lg:min-w-[120px] ${isLast ? 'col-span-2 sm:col-span-1' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedStageFilter(isSelected ? 'todos' : stage.key)}
+                          className={`w-full flex-1 flex flex-col items-center gap-1.5 sm:gap-2 p-3 sm:p-4 rounded-2xl border-2 transition-all hover:scale-[1.02] cursor-pointer ${isSelected ? 'scale-[1.02]' : ''}`}
+                          style={{
+                            background: isSelected ? stage.bg : 'rgba(255,255,255,0.02)',
+                            borderColor: isSelected ? stage.color : 'var(--border-subtle)',
+                            boxShadow: isSelected ? `0 0 18px ${stage.color}33` : 'none',
+                          }}
+                        >
+                          <span className="text-xl sm:text-2xl">{stage.icon}</span>
+                          <span className="text-[11px] font-bold text-center leading-tight" style={{ color: 'var(--color-text-muted)' }}>
+                            {stage.label}
+                          </span>
+                          <span className="text-lg sm:text-xl font-mono font-extrabold" style={{ color: stage.color }}>
+                            —
+                          </span>
+                          <span className="text-[10px] font-mono text-center" style={{ color: 'var(--color-text-muted)' }}>
+                            Aguardando RFID
+                          </span>
+                        </button>
+                        {i < STAGES.length - 1 && (
+                          <div className="hidden lg:flex flex-col items-center px-1" style={{ color: 'var(--color-text-muted)' }}>
+                            <span className="text-xl">→</span>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {activeStageMeta && (
+                  <div
+                    className="mt-4 p-3 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs"
+                    style={{ background: activeStageMeta.bg, border: `1px solid ${activeStageMeta.color}44` }}
+                  >
+                    <span style={{ color: 'var(--color-text-primary)' }}>
+                      {activeStageMeta.icon} Filtro de etapa: <strong>{activeStageMeta.label}</strong> — sem leituras RFID cadastradas no banco para segmentar peças nesta etapa.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedStageFilter('todos')}
+                      className="text-xs px-2.5 py-1 rounded-lg font-bold"
+                      style={{ background: 'var(--color-surface-2)', color: 'var(--color-text-primary)' }}
+                    >
+                      ✕ Limpar filtro
+                    </button>
                   </div>
                 )}
               </div>
-            )
-          })}
-        </div>
-        {selectedStageFilter !== 'todos' && (
-          <button
-            onClick={() => setSelectedStageFilter('todos')}
-            className="mt-4 text-xs px-3 py-1.5 rounded-lg transition-colors"
-            style={{ background: 'var(--color-surface-3)', color: 'var(--color-text-muted)', border: '1px solid var(--border-subtle)' }}
-          >
-            ✕ Limpar filtro — ver todos os clientes
-          </button>
-        )}
-      </div>}
 
-      {/* Tabela por Cliente (Visão Gestor) */}
-      {viewMode === 'gestor' && <div className="card-glass overflow-hidden" style={{ animation: 'var(--animate-in)' }}>
-        <div className="flex items-center justify-between p-4 border-b border-white/5">
-          <h3 className="text-sm font-semibold flex items-center gap-2" style={{ color: 'var(--color-text-secondary)' }}>
-            📋 Rastreabilidade por Cliente
-            <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}>
-              {filtered.length} contratos
-            </span>
-          </h3>
-          <div className="text-xs flex items-center gap-1" style={{ color: 'var(--color-text-muted)' }}>
-            <span className={`w-2 h-2 rounded-full ${pulse ? 'bg-green-400' : 'bg-green-400/30'} transition-all`} />
-            Leitores RFID ativos
-          </div>
-        </div>
+              {/* Per-client real contracts + 5 stage columns (honestly unavailable) */}
+              <div className="card-glass overflow-hidden" style={{ animation: 'var(--animate-in)' }}>
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3.5 sm:p-4 border-b border-white/5">
+                  <h3 className="text-sm font-semibold flex items-center gap-2 m-0" style={{ color: 'var(--color-text-secondary)' }}>
+                    📋 Contratos Reais & Etapas RFID
+                    <span className="text-[10px] px-2 py-0.5 rounded-full" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}>
+                      {expedicoes.length} carga(s)
+                    </span>
+                  </h3>
+                  <span className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+                    Fonte de contratos: <code className="font-mono">expedicao_diaria</code>
+                  </span>
+                </div>
 
-        <div className="overflow-x-auto p-3 pt-2">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Cliente / Contrato</th>
-                {STAGES.map(s => (
-                  <th key={s.key} className="text-center">
-                    {s.label}
-                  </th>
-                ))}
-                <th className="text-center">Progresso (Meta)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((lote, i) => {
-                const totalLote = lote.sujo + lote.lavando + lote.secando + lote.dobrando + lote.disponivel
-                const pctPronto = lote.meta_expedicao_pcs > 0 ? (lote.disponivel / lote.meta_expedicao_pcs) * 100 : 0
-                const isReady = pctPronto >= 94
-                const isRisk = pctPronto < 60
+                {expedicoes.length === 0 ? (
+                  <div className="p-8 text-center text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                    Nenhuma carga real encontrada para a data e planta selecionadas.
+                  </div>
+                ) : (
+                  <>
+                    {/* MOBILE CARDS (< 768px) */}
+                    <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {expedicoes.map(exp => {
+                        const isDone = exp.status === 'concluido'
+                        const stMeta = STATUS_META[exp.status] || STATUS_META.pendente
+                        return (
+                          <div key={exp.id} className="p-3.5 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedClient(exp.cliente)}
+                                  className="font-bold text-sm text-left hover:underline"
+                                  style={{ color: 'var(--color-text-primary)' }}
+                                >
+                                  {exp.cliente}
+                                </button>
+                                <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                                  Janela {exp.horario_planejado?.slice(0, 5)} • {(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg
+                                </p>
+                              </div>
+                              <span
+                                className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+                                style={{ background: stMeta.bg, color: stMeta.color }}
+                              >
+                                {stMeta.label}
+                              </span>
+                            </div>
 
-                return (
-                  <tr
-                    key={lote.id}
-                    className="border-b border-white/5 hover:bg-white/2 transition-colors"
-                    style={{ background: i % 2 === 0 ? 'rgba(255,255,255,0.01)' : 'transparent' }}
-                  >
-                    <td className="p-4">
-                      <button
-                        onClick={() => setSelectedClient(lote.cliente)}
-                        className="font-bold text-left hover:underline transition-colors"
-                        style={{ color: 'var(--color-text-primary)' }}
-                      >
-                        {lote.cliente}
-                      </button>
-                      <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                        {lote.contrato} • última leitura: {lote.ultima_leitura}
-                      </p>
-                    </td>
+                            <div className="grid grid-cols-5 gap-1 text-center">
+                              {STAGES.map(st => (
+                                <div
+                                  key={st.key}
+                                  className="p-1.5 rounded-lg flex flex-col items-center justify-center"
+                                  style={{ background: 'var(--color-surface-2)' }}
+                                >
+                                  <span className="text-xs">{st.icon}</span>
+                                  <span className="font-mono text-[10px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                                    —
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
 
-                    {STAGES.map(stage => (
-                      <td key={stage.key} className="p-2 text-center">
-                        <StageCell kg={lote[stage.key]} totalMeta={lote.meta_expedicao_pcs} stage={stage} />
-                      </td>
-                    ))}
+                            {!isDone && (
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openConfirm(exp)}
+                                  className="flex-1 py-2 rounded-lg text-[11px] font-bold text-white"
+                                  style={{ background: 'var(--color-elis-teal)' }}
+                                >
+                                  ✅ Concluir Rota
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQrModalExpId(exp.id)}
+                                  className="px-3 py-2 rounded-lg text-[11px] font-bold"
+                                  style={{
+                                    background: 'var(--color-surface-2)',
+                                    color: 'var(--color-elis-teal)',
+                                    border: '1px solid rgba(0,155,152,0.3)',
+                                  }}
+                                >
+                                  📱 QR
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
 
-                    <td className="p-4">
-                      <div className="flex flex-col items-center gap-2 min-w-[120px]">
-                        {/* Barra geral */}
-                        <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-3)' }}>
-                          <div
-                            className="h-full rounded-full transition-all duration-700"
-                            style={{
-                              width: `${Math.min(100, pctPronto)}%`,
-                              background: isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b',
-                              boxShadow: isReady ? '0 0 8px rgba(16,185,129,0.6)' : isRisk ? '0 0 8px rgba(239,68,68,0.6)' : 'none',
-                            }}
-                          />
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-sm" style={{ color: isReady ? '#10b981' : isRisk ? '#ef4444' : '#f59e0b' }}>
-                            {pctPronto.toFixed(1)}%
-                          </span>
-                          {isReady && <span className="text-[10px] font-bold text-green-400">✅ Pronto</span>}
-                          {isRisk && <span className="text-[10px] font-bold text-red-400 animate-pulse">⚠️ Risco</span>}
-                        </div>
-                        <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-                          {lote.disponivel.toLocaleString('pt-BR')} / {lote.meta_expedicao_pcs.toLocaleString('pt-BR')} peças
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>}
+                    {/* DESKTOP MATRIX (>= 768px) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-white/5">
+                            <th className="text-left p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
+                              Cliente / Carga Real
+                            </th>
+                            {STAGES.map(s => (
+                              <th key={s.key} className="text-center p-3 text-xs font-bold uppercase tracking-wider" style={{ color: s.color }}>
+                                {s.icon} {s.label}
+                              </th>
+                            ))}
+                            <th className="text-center p-4 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
+                              Status / Ação
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {expedicoes.map((exp, i) => {
+                            const isDone = exp.status === 'concluido'
+                            const stMeta = STATUS_META[exp.status] || STATUS_META.pendente
+                            return (
+                              <tr
+                                key={exp.id}
+                                className="border-b border-white/5 hover:bg-white/2 transition-colors"
+                                style={{ background: i % 2 === 0 ? 'rgba(255,255,255,0.01)' : 'transparent' }}
+                              >
+                                <td className="p-4">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedClient(exp.cliente)}
+                                    className="font-bold text-left hover:underline transition-colors"
+                                    style={{ color: 'var(--color-text-primary)' }}
+                                  >
+                                    {exp.cliente}
+                                  </button>
+                                  <p className="text-[10px] font-mono mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
+                                    Janela {exp.horario_planejado?.slice(0, 5)} • {(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg • {exp.planta || 'CNN'}
+                                  </p>
+                                </td>
+
+                                {STAGES.map(stage => (
+                                  <td key={stage.key} className="p-2 text-center">
+                                    <div
+                                      className="inline-flex flex-col items-center px-2.5 py-1.5 rounded-xl"
+                                      style={{ background: 'var(--color-surface-2)' }}
+                                      title="Sem fonte RFID configurada no Supabase"
+                                    >
+                                      <span className="font-mono text-xs font-bold" style={{ color: 'var(--color-text-muted)' }}>
+                                        —
+                                      </span>
+                                      <span className="text-[9px]" style={{ color: 'var(--color-text-muted)' }}>
+                                        indisp.
+                                      </span>
+                                    </div>
+                                  </td>
+                                ))}
+
+                                <td className="p-4 text-center">
+                                  <div className="flex flex-col items-center gap-1.5">
+                                    <span
+                                      className="text-[10px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap"
+                                      style={{ background: stMeta.bg, color: stMeta.color }}
+                                    >
+                                      {stMeta.label}
+                                    </span>
+                                    {!isDone && (
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => openConfirm(exp)}
+                                          className="text-[10px] px-2.5 py-1 rounded-lg font-bold text-white whitespace-nowrap"
+                                          style={{ background: 'var(--color-elis-teal)' }}
+                                        >
+                                          ✅ Concluir
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setQrModalExpId(exp.id)}
+                                          className="text-[10px] px-2 py-1 rounded-lg font-bold"
+                                          style={{
+                                            background: 'var(--color-surface-2)',
+                                            color: 'var(--color-elis-teal)',
+                                            border: '1px solid rgba(0,155,152,0.3)',
+                                          }}
+                                          title="QR Code App Motorista"
+                                        >
+                                          📱
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      <ConfirmConcluirModal
+        target={confirmTarget}
+        entradaPlantaKg={resumo.entrada_total}
+        onCancel={() => setConfirmTarget(null)}
+        onConfirm={handleConfirmConcluir}
+      />
+
+      {qrModalExpId !== null && (
+        <QRCodeModal
+          onClose={() => setQrModalExpId(null)}
+          expedicoes={expedicoes}
+          selectedDate={selectedDate}
+          initialExpId={qrModalExpId}
+        />
+      )}
 
       {selectedClient && (
         <ClientModal clienteNome={selectedClient} onClose={() => setSelectedClient(null)} />

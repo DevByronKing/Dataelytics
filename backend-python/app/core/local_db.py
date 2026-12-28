@@ -3,7 +3,7 @@ Local SQLite-backed PostgREST/Supabase-compatible adapter.
 
 Used automatically when SUPABASE_URL / SUPABASE_ANON_KEY are not configured,
 enabling 100% functional localhost operation and offline executive demos
-with the exact same seed data, SHA-256 authentication, and API endpoints.
+with the exact same seed data, PBKDF2 authentication, and API endpoints.
 """
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import sqlite3
+import tempfile
 import threading
 import uuid
 from dataclasses import dataclass
@@ -20,29 +21,26 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-import tempfile
-
-_REPO_DB_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(__file__))),
-    "local_datalytics.db",
-)
 _DEFAULT_DB_PATH = (
-    os.path.join(tempfile.gettempdir(), "local_datalytics.db")
-    if os.getenv("VERCEL")
-    else _REPO_DB_PATH
+    os.getenv("LOCAL_SQLITE_PATH", "").strip()
+    or os.path.join(tempfile.gettempdir(), "local_datalytics.db")
 )
 
 
 @dataclass
 class _QueryResponse:
     data: list[dict[str, Any]]
+    count: int | None = None
 
 
 class LocalSupabaseClient:
     """Thread-safe local JSON-over-SQLite store matching supabase-py table builder API."""
 
-    def __init__(self, db_path: str = _DEFAULT_DB_PATH):
-        self._db_path = db_path
+    def __init__(self, db_path: str | None = None):
+        self._db_path = db_path or (
+            os.getenv("LOCAL_SQLITE_PATH", "").strip()
+            or os.path.join(tempfile.gettempdir(), "local_datalytics.db")
+        )
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         with self._lock:
@@ -87,7 +85,7 @@ class LocalSupabaseClient:
             elif table_name == "usuarios":
                 rec.setdefault("ativo", True)
             elif table_name in ("expedicao_diaria", "producao_diaria", "estoque"):
-                rec.setdefault("planta", "Ananindeua")
+                rec.setdefault("planta", "CNN")
             inserted.append(rec)
             params.append((table_name, str(rec["id"]), json.dumps(rec, ensure_ascii=False)))
 
@@ -133,14 +131,16 @@ class _LocalTableQuery:
         self._table = table_name
         self._op: str = "select"
         self._select_cols: str = "*"
+        self._count_mode: str | None = None
         self._payload: Any = None
         self._filters: list[tuple[str, str, Any]] = []
         self._orders: list[tuple[str, bool]] = []
         self._limit_n: int | None = None
 
-    def select(self, cols: str = "*") -> "_LocalTableQuery":
+    def select(self, cols: str = "*", count: str | None = None) -> "_LocalTableQuery":
         self._op = "select"
         self._select_cols = cols
+        self._count_mode = count
         return self
 
     def insert(self, payload: dict[str, Any] | list[dict[str, Any]]) -> "_LocalTableQuery":
@@ -163,6 +163,10 @@ class _LocalTableQuery:
 
     def neq(self, col: str, val: Any) -> "_LocalTableQuery":
         self._filters.append(("neq", col, val))
+        return self
+
+    def in_(self, col: str, vals: list[Any] | tuple[Any, ...] | set[Any]) -> "_LocalTableQuery":
+        self._filters.append(("in", col, set(vals)))
         return self
 
     def gt(self, col: str, val: Any) -> "_LocalTableQuery":
@@ -196,6 +200,8 @@ class _LocalTableQuery:
                 return False
             if op == "neq" and rv == val:
                 return False
+            if op == "in" and rv not in val:
+                return False
             if op in ("gt", "gte", "lt", "lte"):
                 if rv is None:
                     return False
@@ -220,19 +226,21 @@ class _LocalTableQuery:
         matched = [r for r in all_rows if self._matches(r)]
 
         if self._op == "update":
-            return _QueryResponse(data=self._client._update_rows(self._table, matched, self._payload or {}))
+            return _QueryResponse(
+                data=self._client._update_rows(self._table, matched, self._payload or {})
+            )
 
         if self._op == "delete":
             return _QueryResponse(data=self._client._delete_rows(self._table, matched))
 
-        # Apply ordering (last order is minor key, first is major key -> sort in reverse order)
+        total_count = len(matched) if self._count_mode == "exact" else None
+
         for col, desc in reversed(self._orders):
             matched.sort(key=lambda r, c=col: (r.get(c) is None, r.get(c) or ""), reverse=desc)
 
         if self._limit_n is not None:
             matched = matched[: self._limit_n]
 
-        # Support PostgREST embedded foreign lookup on alertas_log -> expedicao_diaria(...)
         if "expedicao_diaria(" in self._select_cols and matched:
             exp_map = {str(e["id"]): e for e in self._client._load_table("expedicao_diaria")}
             enriched = []
@@ -242,7 +250,10 @@ class _LocalTableQuery:
                     {
                         **row,
                         "expedicao_diaria": (
-                            {"cliente": exp.get("cliente"), "horario_planejado": exp.get("horario_planejado")}
+                            {
+                                "cliente": exp.get("cliente"),
+                                "horario_planejado": exp.get("horario_planejado"),
+                            }
                             if exp
                             else None
                         ),
@@ -250,4 +261,4 @@ class _LocalTableQuery:
                 )
             matched = enriched
 
-        return _QueryResponse(data=matched)
+        return _QueryResponse(data=matched, count=total_count)

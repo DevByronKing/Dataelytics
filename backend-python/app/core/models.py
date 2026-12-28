@@ -1,7 +1,6 @@
 """Pydantic models for the CNN Dashboard API"""
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 from typing import Optional, Literal
-from uuid import UUID
 
 
 class ExpedicaoCreate(BaseModel):
@@ -18,10 +17,33 @@ class ExpedicaoConcluir(BaseModel):
     peso_expedido_kg: Optional[float] = Field(default=None, ge=0, le=999999)
 
 
+class MotoristaCheckin(BaseModel):
+    motorista: Optional[str] = Field(default=None, max_length=120)
+    veiculo: Optional[str] = Field(default=None, max_length=40)
+
+
+class MotoristaBaixa(BaseModel):
+    motorista: Optional[str] = Field(default=None, max_length=120)
+    veiculo: Optional[str] = Field(default=None, max_length=40)
+    recebedor: Optional[str] = Field(default=None, max_length=120)
+    peso_expedido_kg: Optional[float] = Field(default=None, ge=0, le=999999)
+
+
 class ExpedicaoUpdate(BaseModel):
     horario_planejado: Optional[str] = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     peso_previsto_kg: Optional[float] = Field(default=None, ge=0, le=999999)
     observacoes: Optional[str] = Field(default=None, max_length=500)
+
+
+class NotificacaoDisparo(BaseModel):
+    titulo: str = Field(min_length=1, max_length=200)
+    mensagem: str = Field(min_length=1, max_length=3000)
+    destinatario: Optional[str] = Field(default=None, max_length=40)
+    cliente: Optional[str] = Field(default=None, max_length=200)
+    expedicao_id: Optional[str] = Field(default=None, max_length=64)
+    tipo: Literal["proximo_limite", "atrasado", "nao_expedido", "concluido"] = "atrasado"
+    media_url: Optional[str] = Field(default=None, max_length=1500)
+    canal: Literal["whatsapp", "teams", "omnichannel"] = "omnichannel"
 
 
 class ProducaoCreate(BaseModel):
@@ -44,6 +66,7 @@ class NPSCreate(BaseModel):
 class AIQuestion(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    planta: Optional[str] = Field(default=None, max_length=80)
 
 
 class EstoqueCreate(BaseModel):
@@ -72,7 +95,7 @@ class EstoqueUpdate(BaseModel):
 
 class EstoqueMovimentacao(BaseModel):
     tipo: Literal["entrada", "saida", "ajuste"]
-    quantidade: float = Field(gt=0, le=9999999)
+    quantidade: float = Field(ge=0, le=9999999)
     observacao: Optional[str] = Field(default=None, max_length=500)
     usuario: Optional[str] = Field(default=None, max_length=100)
 

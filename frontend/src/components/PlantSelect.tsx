@@ -1,26 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
-import { CNN_PLANTS } from '../data/plants'
+import { CNN_PLANTS, PLANT_SCOPES } from '../data/plants'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useOperational } from '../contexts/OperationalContext'
 import { Icons } from './Icons'
-
-const PLANT_KEY = 'datalytics_active_plant'
 
 export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean }) {
   const { lang } = useLanguage()
-  const [plantId, setPlantId] = useState<string>(() => localStorage.getItem(PLANT_KEY) || 'ananindeua')
+  const { selectedPlant, setSelectedPlantId } = useOperational()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  const current = CNN_PLANTS.find(p => p.id === plantId) ?? CNN_PLANTS[0]
+  const current = selectedPlant
 
   useEffect(() => {
     const sync = (e: Event) => {
       const detail = (e as CustomEvent<string>).detail
-      if (detail) setPlantId(detail)
+      if (detail) setSelectedPlantId(detail)
     }
     window.addEventListener('plant-change', sync)
     return () => window.removeEventListener('plant-change', sync)
-  }, [])
+  }, [setSelectedPlantId])
 
   useEffect(() => {
     const onDoc = (e: MouseEvent) => {
@@ -31,20 +30,45 @@ export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean
   }, [])
 
   const select = (id: string) => {
-    setPlantId(id)
-    localStorage.setItem(PLANT_KEY, id)
+    setSelectedPlantId(id)
     window.dispatchEvent(new CustomEvent('plant-change', { detail: id }))
     setOpen(false)
   }
 
   const labels = {
-    pt: { co: 'Norte & Centro-Oeste', ne: 'Nordeste', pilot: 'Piloto', unit: 'Unidade Regional CNN' },
-    en: { co: 'North & Midwest', ne: 'Northeast', pilot: 'Pilot', unit: 'CNN Regional Plant' },
-    fr: { co: 'Nord & Centre-Ouest', ne: 'Nord-Est', pilot: 'Pilote', unit: 'Usine Régionale CNN' },
+    pt: {
+      scopes: 'Escopo Global',
+      scopeNames: { todas: 'Consolidado (Todas)', cnn: 'Planta CNN (Padrão)' },
+      co: 'Norte & Centro-Oeste',
+      ne: 'Nordeste',
+      pilot: 'Piloto',
+      unit: 'Unidade Regional CNN',
+    },
+    en: {
+      scopes: 'Global Scope',
+      scopeNames: { todas: 'Consolidated (All Plants)', cnn: 'CNN Plant (Default)' },
+      co: 'North & Midwest',
+      ne: 'Northeast',
+      pilot: 'Pilot',
+      unit: 'CNN Regional Plant',
+    },
+    fr: {
+      scopes: 'Périmètre Global',
+      scopeNames: { todas: 'Consolidé (Toutes)', cnn: 'Usine CNN (Défaut)' },
+      co: 'Nord & Centre-Ouest',
+      ne: 'Nord-Est',
+      pilot: 'Pilote',
+      unit: 'Usine Régionale CNN',
+    },
   }[lang]
 
-  const coPlants = CNN_PLANTS.filter(p => p.cluster === 'co_norte')
-  const nePlants = CNN_PLANTS.filter(p => p.cluster === 'nordeste')
+  const scopeIds = new Set(PLANT_SCOPES.map(s => s.id))
+  const regionalPlants = CNN_PLANTS.filter(p => !scopeIds.has(p.id))
+  const coPlants = regionalPlants.filter(p => p.cluster === 'co_norte')
+  const nePlants = regionalPlants.filter(p => p.cluster === 'nordeste')
+
+  const displayName = (p: { id: string; name: string }) =>
+    p.id === 'todas' || p.id === 'cnn' ? labels.scopeNames[p.id] : p.name
 
   return (
     <div ref={ref} className={`relative ${fullWidth ? 'w-full' : ''}`}>
@@ -58,11 +82,11 @@ export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean
           background: 'rgba(255,255,255,.14)',
           border: '1px solid rgba(255,255,255,.26)',
         }}
-        title={`${labels.unit}: ${current.name} (${current.uf})`}
+        title={`${labels.unit}: ${displayName(current)} (${current.uf})`}
       >
         <span className="flex items-center gap-1.5 min-w-0">
           <Icons.Building className="w-3.5 h-3.5 shrink-0 opacity-90" />
-          <span className="truncate max-w-[130px] sm:max-w-[165px]">{current.name}</span>
+          <span className="truncate max-w-[130px] sm:max-w-[165px]">{displayName(current)}</span>
           <span className="text-[10px] opacity-80 font-mono">({current.uf})</span>
         </span>
         <svg className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} viewBox="0 0 20 20" fill="currentColor">
@@ -79,10 +103,27 @@ export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean
         >
           <div className="px-3.5 py-2.5 text-[11px] font-bold text-white flex items-center justify-between" style={{ background: 'var(--brand-gradient-h)' }}>
             <span>{labels.unit}</span>
-            <span className="opacity-85 font-mono">15</span>
+            <span className="opacity-85 font-mono">{regionalPlants.length}</span>
           </div>
           <div className="max-h-72 overflow-y-auto p-1.5 space-y-2">
             <div>
+              <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{labels.scopes}</p>
+              {PLANT_SCOPES.map(p => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => select(p.id)}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
+                    p.id === current.id ? 'bg-sky-50 text-[#1E6FB8] font-bold' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="truncate">{displayName(p)}</span>
+                  {p.id === current.id && <span className="text-[#1E6FB8] font-extrabold">✓</span>}
+                </button>
+              ))}
+            </div>
+
+            <div className="border-t border-slate-100 pt-1.5">
               <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{labels.co} ({coPlants.length})</p>
               {coPlants.map(p => (
                 <button

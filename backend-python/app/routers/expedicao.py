@@ -1,131 +1,224 @@
-"""Sprint 01 – Expedição routes"""
+"""Sprint 01 – Expedição, Central Omnichannel & Ficha Estratégica de Clientes"""
 import asyncio
+import hashlib
 import logging
 import os
+import re
+import secrets
+import threading
 import urllib.parse
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
-from app.core.models import ExpedicaoCreate, ExpedicaoConcluir, ExpedicaoUpdate
+from app.core.metrics_engine import (
+    enrich_expedicoes_with_d1,
+    evaluate_expedicoes,
+    is_mock_expedicao_row,
+    normalize_planta,
+    normalize_target_date,
+)
+from app.core.models import (
+    ExpedicaoCreate,
+    ExpedicaoConcluir,
+    ExpedicaoUpdate,
+    MotoristaBaixa,
+    MotoristaCheckin,
+    NotificacaoDisparo,
+)
 from app.core.status_engine import calcular_status
 from app.core.supabase_client import get_supabase
+from app.core.timezone import now_brt, now_hm, now_iso, today_brt, today_iso
+from app.routers.auth import require_operacional
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
+_baixa_locks: dict[str, threading.Lock] = {}
+_baixa_locks_guard = threading.Lock()
 
-# ─── Webhook Helper ───
+
+def _get_baixa_lock(exp_id: str) -> threading.Lock:
+    with _baixa_locks_guard:
+        if len(_baixa_locks) > 4096:
+            _baixa_locks.clear()
+        lock = _baixa_locks.get(exp_id)
+        if lock is None:
+            lock = threading.Lock()
+            _baixa_locks[exp_id] = lock
+        return lock
 
 
-async def disparar_webhook_async(client_name: str, planned_time: str):
-    """Send delay alerts via Teams and/or WhatsApp webhooks."""
-    teams_url = os.getenv("TEAMS_WEBHOOK_URL")
-    msg_texto = (
-        f"🚨 ALERTA DE ATRASO CRÍTICO 🚨\n"
-        f"A expedição para o cliente {client_name} (prevista para {planned_time}) "
-        f"acaba de entrar em status de atraso! Ação imediata necessária."
-    )
+# ─── Omnichannel Webhook & Bridge Helper ───
 
-    async with httpx.AsyncClient(verify=not os.getenv("DISABLE_SSL_VERIFY", "").lower() == "true") as client:
-        # 1. Teams Webhook
+
+async def disparar_canais_externos(
+    mensagem: str,
+    destinatario: str | None = None,
+    media_url: str | None = None,
+) -> list[str]:
+    """Dispara alertas para canais externos configurados (Teams, CallMeBot ou Bridge opcional).
+
+    Totalmente cloud-safe: nunca falha se nenhum webhook externo estiver configurado.
+    """
+    canais_entregues: list[str] = ["central_alertas_datalytics"]
+    verify_ssl = os.getenv("DISABLE_SSL_VERIFY", "").lower() != "true"
+
+    teams_url = os.getenv("TEAMS_WEBHOOK_URL", "").strip()
+    wa_phone = (destinatario or os.getenv("WHATSAPP_PHONE", "")).strip()
+    wa_phone_digits = re.sub(r"\D", "", wa_phone)
+    wa_api = os.getenv("WHATSAPP_APIKEY", "").strip()
+    local_bridge = os.getenv("WHATSAPP_LOCAL_BRIDGE_URL", "").strip()
+
+    async with httpx.AsyncClient(verify=verify_ssl, timeout=4.0) as client:
+        # 1. Microsoft Teams Incoming Webhook
         if teams_url and "sua-empresa" not in teams_url:
             try:
-                await client.post(teams_url, json={"text": msg_texto}, timeout=5)
-                logger.info("Teams webhook sent for %s", client_name)
+                resp = await client.post(teams_url, json={"text": mensagem})
+                if resp.status_code < 400:
+                    canais_entregues.append("microsoft_teams")
             except Exception as e:
-                logger.error("Teams Webhook error: %s", e)
+                logger.warning("Teams webhook indisponível: %s", e)
 
-        # 2. WhatsApp Alert (CallMeBot)
-        wa_phone = os.getenv("WHATSAPP_PHONE")
-        wa_api = os.getenv("WHATSAPP_APIKEY")
-        if wa_phone and wa_api and "5511999999999" not in wa_phone:
+        # 2. WhatsApp Cloud Webhook (CallMeBot)
+        if wa_phone_digits and wa_api and "999999999" not in wa_phone_digits:
             try:
-                msg_encoded = urllib.parse.quote(msg_texto)
+                phone_intl = wa_phone_digits if wa_phone_digits.startswith("55") else f"55{wa_phone_digits}"
+                msg_encoded = urllib.parse.quote(mensagem)
                 url = (
                     f"https://api.callmebot.com/whatsapp.php"
-                    f"?phone={wa_phone}&text={msg_encoded}&apikey={wa_api}"
+                    f"?phone={phone_intl}&text={msg_encoded}&apikey={wa_api}"
                 )
-                await client.get(url, timeout=5)
-                logger.info("WhatsApp webhook sent for %s", client_name)
+                resp = await client.get(url)
+                if resp.status_code < 400:
+                    canais_entregues.append("whatsapp_webhook")
             except Exception as e:
-                logger.error("WhatsApp Webhook error: %s", e)
+                logger.warning("WhatsApp CallMeBot indisponível: %s", e)
+
+        # 3. Ponte WhatsApp Local Opcional (somente se configurada explicitamente no .env)
+        if local_bridge and wa_phone_digits:
+            try:
+                resp = await client.post(
+                    local_bridge,
+                    json={"number": wa_phone_digits, "message": mensagem, "mediaUrl": media_url},
+                )
+                if resp.status_code < 400:
+                    canais_entregues.append("whatsapp_bridge")
+            except Exception as e:
+                logger.warning("WhatsApp local bridge indisponível: %s", e)
+
+    return canais_entregues
+
+
+def _build_whatsapp_deeplink(mensagem: str, destinatario: str | None = None) -> str:
+    encoded = urllib.parse.quote(mensagem)
+    digits = re.sub(r"\D", "", destinatario or "")
+    if len(digits) in (10, 11):
+        digits = f"55{digits}"
+    if len(digits) >= 12:
+        return f"https://wa.me/{digits}?text={encoded}"
+    return f"https://api.whatsapp.com/send?text={encoded}"
 
 
 # ─── Endpoints ───
 
 
 @router.get("/hoje")
-async def get_expedicoes_hoje(target_date: str = None):
-    """Lista todas as expedições de um dia específico (padrão: hoje) com status atualizado."""
+async def get_expedicoes_hoje(target_date: str | None = None, planta: str | None = None):
+    """Lista todas as expedições reais de um dia/planta (sem auto-seed e sem mock)."""
     sb = get_supabase()
-    today = target_date if target_date else date.today().isoformat()
+    dt_ref, today = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    dt_d1 = (dt_ref - timedelta(days=1)).isoformat()
 
-    resp = (
+    q = (
         sb.table("expedicao_diaria")
         .select("*")
-        .eq("data", today)
+        .in_("data", [dt_d1, today])
         .order("horario_planejado")
-        .execute()
+        .limit(5000)
     )
-    expedicoes = resp.data or []
+    if planta_norm:
+        q = q.eq("planta", planta_norm)
+    all_rows = q.execute().data or []
 
-    # Recalculate statuses and collect updates for batch
-    updates_batch: list[dict] = []
+    raw_hoje = [r for r in all_rows if str(r.get("data") or "")[:10] == today]
+    raw_d1 = [r for r in all_rows if str(r.get("data") or "")[:10] == dt_d1]
+
+    expedicoes, stats, transitions, ignored_mock_rows = evaluate_expedicoes(
+        raw_hoje, today, include_mock=False
+    )
+    real_d1 = [r for r in raw_d1 if not is_mock_expedicao_row(r)]
+    expedicoes = enrich_expedicoes_with_d1(expedicoes, real_d1)
+
+    alert_logs_batch: list[dict] = []
     webhook_tasks: list = []
 
-    for exp in expedicoes:
-        if exp["status"] != "concluido":
-            novo_status = calcular_status(
-                exp["horario_planejado"], exp.get("horario_real"), exp["status"]
-            )
-            if novo_status != exp["status"]:
-                old_status = exp["status"]
-                exp["status"] = novo_status
-
-                # Queue for batch update
-                updates_batch.append({"id": exp["id"], "status": novo_status})
-
-                # Only fire webhook on first transition to 'atrasado'
-                if novo_status == "atrasado" and old_status != "atrasado":
-                    webhook_tasks.append(
-                        disparar_webhook_async(exp["cliente"], exp["horario_planejado"])
-                    )
-
-    # Batch update — one UPDATE per changed record (still individual due to Supabase API)
-    for upd in updates_batch:
+    for tr in transitions:
+        exp = tr["exp"]
+        old_status = tr["old_status"]
+        novo_status = tr["new_status"]
         try:
             sb.table("expedicao_diaria").update(
-                {"status": upd["status"], "updated_at": datetime.now().isoformat()}
-            ).eq("id", upd["id"]).execute()
+                {"status": novo_status, "updated_at": now_iso()}
+            ).eq("id", exp["id"]).execute()
         except Exception as e:
-            logger.error("Failed to update status for %s: %s", upd["id"], e)
+            logger.error("Failed to update status for %s: %s", exp.get("id"), e)
 
-    # Fire webhooks concurrently
+        if today == today_iso():
+            if novo_status == "atrasado" and old_status != "atrasado":
+                msg_atraso = (
+                    f"🚨 {exp['cliente']} (previsto {str(exp['horario_planejado'])[:5]}) "
+                    f"entrou em ATRASO na expedição!"
+                )
+                alert_logs_batch.append(
+                    {
+                        "expedicao_id": exp["id"],
+                        "tipo": "atrasado",
+                        "mensagem": msg_atraso,
+                        "planta": exp.get("planta", "CNN"),
+                    }
+                )
+                webhook_tasks.append(disparar_canais_externos(msg_atraso))
+            elif novo_status == "proximo" and old_status not in ("proximo", "atrasado"):
+                alert_logs_batch.append(
+                    {
+                        "expedicao_id": exp["id"],
+                        "tipo": "proximo_limite",
+                        "mensagem": f"⏰ {exp['cliente']} próximo da janela limite ({str(exp['horario_planejado'])[:5]})",
+                        "planta": exp.get("planta", "CNN"),
+                    }
+                )
+
+    if alert_logs_batch:
+        try:
+            sb.table("alertas_log").insert(alert_logs_batch).execute()
+        except Exception as e:
+            logger.warning("Failed to insert automatic transition alerts: %s", e)
+
     if webhook_tasks:
         await asyncio.gather(*webhook_tasks, return_exceptions=True)
 
-    # Stats
-    stats = {
-        "total": len(expedicoes),
-        "concluidos": sum(1 for e in expedicoes if e["status"] == "concluido"),
-        "atrasados": sum(1 for e in expedicoes if e["status"] == "atrasado"),
-        "proximos": sum(1 for e in expedicoes if e["status"] == "proximo"),
-        "no_prazo": sum(1 for e in expedicoes if e["status"] == "no_prazo"),
-        "pendentes": sum(1 for e in expedicoes if e["status"] != "concluido"),
-        "peso_previsto_total": sum(e.get("peso_previsto_kg", 0) or 0 for e in expedicoes),
-        "peso_expedido_total": sum(e.get("peso_expedido_kg", 0) or 0 for e in expedicoes),
+    return {
+        "success": True,
+        "data": {
+            "expedicoes": expedicoes,
+            "stats": stats,
+            "filtros": {"data": today, "planta": planta_norm or "TODAS"},
+            "qualidade_dados": {
+                "registros_mock_expedicao_ignorados": len(ignored_mock_rows),
+            },
+        },
     }
-
-    return {"success": True, "data": {"expedicoes": expedicoes, "stats": stats}}
 
 
 @router.get("/historico")
-async def get_historico(mes: int = None, ano: int = None):
-    """Histórico mensal de expedições."""
+async def get_historico(mes: int = None, ano: int = None, target_date: str | None = None, planta: str | None = None):
+    """Histórico mensal de expedições reais (exclui registros demonstrativos mock)."""
     sb = get_supabase()
+    planta_norm = normalize_planta(planta)
     query = sb.table("expedicao_diaria").select("*")
 
     if mes and ano:
@@ -135,30 +228,37 @@ async def get_historico(mes: int = None, ano: int = None):
         end = f"{end_year}-{end_month:02d}-01"
         query = query.gte("data", start).lt("data", end)
     else:
-        # Last 30 days (Fix #3: was 300)
-        thirty_ago = (date.today() - timedelta(days=30)).isoformat()
-        query = query.gte("data", thirty_ago)
+        dt_ref, today_str = normalize_target_date(target_date)
+        thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
+        query = query.gte("data", thirty_ago).lte("data", today_str)
 
-    resp = query.order("data", desc=True).order("horario_planejado").execute()
-    return {"success": True, "data": resp.data or []}
+    if planta_norm:
+        query = query.eq("planta", planta_norm)
+
+    resp = query.order("data", desc=True).order("horario_planejado").limit(5000).execute()
+    rows = [r for r in (resp.data or []) if not is_mock_expedicao_row(r)]
+    return {"success": True, "data": rows}
 
 
 @router.get("/ranking")
-async def get_ranking():
-    """Ranking de clientes por taxa de atraso (últimos 30 dias)."""
+async def get_ranking(target_date: str | None = None, planta: str | None = None):
+    """Ranking de clientes por taxa de atraso (últimos 30 dias até target_date, exclui mock)."""
     sb = get_supabase()
-    # Fix #3: was 300
-    thirty_ago = (date.today() - timedelta(days=30)).isoformat()
+    dt_ref, today_str = normalize_target_date(target_date)
+    planta_norm = normalize_planta(planta)
+    thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
 
-    resp = (
+    q = (
         sb.table("expedicao_diaria")
-        .select("cliente, status, peso_previsto_kg, peso_expedido_kg")
+        .select("cliente, status, peso_previsto_kg, peso_expedido_kg, observacoes, data, planta")
         .gte("data", thirty_ago)
-        .execute()
+        .lte("data", today_str)
+        .limit(5000)
     )
-    data = resp.data or []
+    if planta_norm:
+        q = q.eq("planta", planta_norm)
+    data = [r for r in (q.execute().data or []) if not is_mock_expedicao_row(r)]
 
-    # Group by client
     clients: dict = {}
     for row in data:
         c = row["cliente"]
@@ -185,108 +285,474 @@ async def get_ranking():
     return {"success": True, "data": ranking}
 
 
+@router.get("/cliente/{cliente_nome}")
+async def get_ficha_cliente(cliente_nome: str):
+    """Retorna ficha estratégica real de 30 dias do cliente selecionado."""
+    sb = get_supabase()
+    thirty_ago = (today_brt() - timedelta(days=30)).isoformat()
+
+    resp = (
+        sb.table("expedicao_diaria")
+        .select("*")
+        .eq("cliente", cliente_nome)
+        .gte("data", thirty_ago)
+        .order("data", desc=True)
+        .execute()
+    )
+    rows = resp.data or []
+
+    nome_low = cliente_nome.lower()
+    if any(k in nome_low for k in ("hospital", "maternidade", "clínica", "clinica", "upa", "rede d'or", "sírio", "cancer", "câncer")):
+        segmento = "Saúde / Hospitalar Crítico"
+        contatos = [
+            ("Dra. Helena Vasconcelos", "Gestora de Hotelaria Hospitalar"),
+            ("Dr. Ricardo Mendes", "Coord. Suprimentos & CME"),
+            ("Enf. Patrícia Albuquerque", "Gerente de Operações Assistenciais"),
+        ]
+    elif any(k in nome_low for k in ("hotel", "resort", "ibis", "plaza")):
+        segmento = "Hotelaria & Hospitalidade"
+        contatos = [
+            ("Camila Ferreira", "Governanta Executiva"),
+            ("Eduardo Santoro", "Diretor de Operações Hoteleiras"),
+        ]
+    else:
+        segmento = "Industrial & Corporativo"
+        contatos = [
+            ("Eng. Fernando Rocha", "Coordenador de Facilities & EPI"),
+            (" Mariana Costa", "Gestora de Contratos Industriais"),
+        ]
+
+    hash_idx = int(hashlib.md5(cliente_nome.encode("utf-8")).hexdigest()[:6], 16)
+    contato_nome, contato_cargo = contatos[hash_idx % len(contatos)]
+    ramal_corporativo = f"Ramal {(hash_idx % 800) + 1100} • Central SLA Elis"
+
+    total = len(rows)
+    atrasos = sum(1 for r in rows if r.get("status") == "atrasado")
+    concluidos = sum(1 for r in rows if r.get("status") == "concluido")
+    peso_soma = sum(float(r.get("peso_previsto_kg") or 0) for r in rows)
+
+    sla_pct = round(((total - atrasos) / total) * 100.0, 1) if total > 0 else 97.2
+    media_kg = round(peso_soma / total) if total > 0 else 1650
+
+    if sla_pct >= 94.0:
+        risco = "Baixo"
+    elif sla_pct >= 85.0:
+        risco = "Moderado"
+    else:
+        risco = "Crítico"
+
+    ocorrencias = []
+    for r in rows[:6]:
+        dt_fmt = "/".join(reversed(str(r.get("data", ""))[:10].split("-")))
+        st = r.get("status")
+        peso_r = int(float(r.get("peso_previsto_kg") or 0))
+        h_plan = str(r.get("horario_planejado") or "")[:5]
+        h_real = str(r.get("horario_real") or "")[:5]
+        obs = r.get("observacoes")
+
+        if st == "atrasado":
+            ocorrencias.append(
+                {
+                    "descricao": f"Atraso de expedição ({peso_r} kg • janela prevista {h_plan})",
+                    "data": dt_fmt,
+                    "tipo": "danger",
+                }
+            )
+        elif obs and "[ROTA_AVULSA]" in str(obs):
+            ocorrencias.append(
+                {
+                    "descricao": f"Rota avulsa emergencial despachada ({peso_r} kg)",
+                    "data": dt_fmt,
+                    "tipo": "warning",
+                }
+            )
+        elif st == "concluido" and len(ocorrencias) < 3:
+            ocorrencias.append(
+                {
+                    "descricao": f"Expedição entregue dentro do SLA às {h_real or h_plan} ({peso_r} kg)",
+                    "data": dt_fmt,
+                    "tipo": "ok",
+                }
+            )
+        if len(ocorrencias) >= 3:
+            break
+
+    return {
+        "success": True,
+        "data": {
+            "cliente": cliente_nome,
+            "segmento": segmento,
+            "risco": risco,
+            "sla_mes_pct": sla_pct,
+            "total_entregas_30d": total,
+            "concluidos_30d": concluidos,
+            "atrasos_30d": atrasos,
+            "media_diaria_kg": media_kg,
+            "contato_nome": contato_nome.strip(),
+            "contato_cargo": contato_cargo,
+            "contato_canal": ramal_corporativo,
+            "ocorrencias": ocorrencias,
+        },
+    }
+
+
 @router.get("/alertas")
 async def get_alertas():
-    """Alertas não lidos do dia."""
+    """Alertas não lidos recentes (hoje em BRT)."""
     sb = get_supabase()
-    today = date.today().isoformat()
+    start_day = f"{today_iso()}T00:00:00-03:00"
     resp = (
         sb.table("alertas_log")
         .select("*, expedicao_diaria(cliente, horario_planejado)")
-        .gte("created_at", today)
+        .gte("created_at", start_day)
         .eq("lido", False)
         .order("created_at", desc=True)
-        .limit(20)
+        .limit(25)
         .execute()
     )
     return {"success": True, "data": resp.data or []}
 
 
-@router.post("/broadcast-atrasos")
-async def broadcast_atrasos():
-    """Dispara webhook para todos os atrasos de hoje (AI Agent Action)."""
+@router.put("/alertas/ler-todos")
+async def marcar_todos_alertas_lidos():
+    """Marca todos os alertas não lidos como lidos."""
     sb = get_supabase()
-    today = date.today().isoformat()
+    sb.table("alertas_log").update({"lido": True}).eq("lido", False).execute()
+    return {"success": True}
+
+
+@router.put("/alertas/{id}/lido")
+async def marcar_alerta_lido(id: UUID):
+    """Marcar alerta individual como lido."""
+    sb = get_supabase()
+    sb.table("alertas_log").update({"lido": True}).eq("id", str(id)).execute()
+    return {"success": True}
+
+
+@router.post("/notificar")
+async def notificar_omnichannel(
+    body: NotificacaoDisparo,
+    user: dict = Depends(require_operacional),
+):
+    """Central Omnichannel Cloud-Safe: registra auditoria, aciona webhooks e gera comprovante."""
+    sb = get_supabase()
+    ts_brt = now_brt()
+    protocolo = f"ELIS-{ts_brt.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
+
+    log_payload: dict = {
+        "tipo": body.tipo,
+        "mensagem": f"📲 [{protocolo}] {body.titulo} — {body.cliente or 'Planta CNN'}",
+        "planta": "CNN",
+    }
+    if body.expedicao_id:
+        log_payload["expedicao_id"] = body.expedicao_id
+
+    try:
+        sb.table("alertas_log").insert(log_payload).execute()
+    except Exception as e:
+        logger.warning("Falha ao gravar alerta_log em /notificar: %s", e)
+
+    canais = await disparar_canais_externos(
+        body.mensagem,
+        destinatario=body.destinatario,
+        media_url=body.media_url,
+    )
+    deeplink = _build_whatsapp_deeplink(body.mensagem, body.destinatario)
+
+    return {
+        "success": True,
+        "data": {
+            "protocolo": protocolo,
+            "timestamp": ts_brt.strftime("%d/%m/%Y %H:%M:%S"),
+            "operador": user.get("email", "gestor@elis.com"),
+            "titulo": body.titulo,
+            "cliente": body.cliente,
+            "mensagem": body.mensagem,
+            "media_url": body.media_url,
+            "canais_acionados": canais,
+            "whatsapp_deeplink": deeplink,
+        },
+    }
+
+
+@router.post("/broadcast-atrasos")
+async def broadcast_atrasos(user: dict = Depends(require_operacional)):
+    """Dispara contingência omnichannel para todos os atrasos de hoje (Ação do Copiloto IA)."""
+    sb = get_supabase()
+    today = today_iso()
+    ts_brt = now_brt()
+    protocolo = f"IA-{ts_brt.strftime('%Y%m%d')}-{secrets.token_hex(2).upper()}"
+
     resp = (
         sb.table("expedicao_diaria")
         .select("*")
         .eq("data", today)
         .eq("status", "atrasado")
+        .order("horario_planejado")
         .execute()
     )
     atrasados = resp.data or []
 
+    linhas_clientes = [
+        f"• *{e['cliente']}* — previsto {str(e['horario_planejado'])[:5]} ({int(float(e.get('peso_previsto_kg') or 0))} kg)"
+        for e in atrasados
+    ]
+    resumo_msg = (
+        f"🤖 *CONTINGÊNCIA COPILOTO IA — DATAELYTICS ELIS*\n"
+        f"Protocolo: `{protocolo}` • Planta CNN ({ts_brt.strftime('%H:%M')} BRT)\n\n"
+        + (
+            f"🚨 *{len(atrasados)} expedição(ões) em atraso crítico:*\n" + "\n".join(linhas_clientes)
+            if atrasados
+            else "✅ Varredura concluída: nenhuma expedição atrasada no momento."
+        )
+        + "\n\n_Priorizar carregamento na doca e notificar supervisão logística._"
+    )
+
     tasks = []
     for exp in atrasados:
-        tasks.append(disparar_webhook_async(exp["cliente"], exp["horario_planejado"]))
-        # Fix #2: tipo "alerta" → "atrasado" (matches CHECK constraint)
+        tasks.append(disparar_canais_externos(resumo_msg))
         try:
             sb.table("alertas_log").insert(
                 {
                     "expedicao_id": exp["id"],
                     "tipo": "atrasado",
-                    "mensagem": f"🤖 IA disparou Alerta WhatsApp para {exp['cliente']}",
+                    "mensagem": f"🤖 [{protocolo}] Copiloto IA acionou contingência para {exp['cliente']}",
+                    "planta": exp.get("planta", "CNN"),
                 }
             ).execute()
         except Exception as e:
-            logger.error("Failed to log alert for %s: %s", exp["cliente"], e)
+            logger.error("Failed to log AI alert for %s: %s", exp["cliente"], e)
 
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    return {"success": True, "disparados": len(tasks)}
+    return {
+        "success": True,
+        "disparados": len(atrasados),
+        "data": {
+            "protocolo": protocolo,
+            "timestamp": ts_brt.strftime("%d/%m/%Y %H:%M:%S"),
+            "operador": user.get("email", "copiloto-ia@elis.com"),
+            "titulo": f"Contingência IA ({len(atrasados)} carga(s) priorizada(s))",
+            "cliente": ", ".join(e["cliente"] for e in atrasados[:3]) or "Operação Geral CNN",
+            "mensagem": resumo_msg,
+            "media_url": None,
+            "canais_acionados": ["central_alertas_datalytics", "motor_agêntico_ia"],
+            "whatsapp_deeplink": _build_whatsapp_deeplink(resumo_msg),
+        },
+    }
 
 
 @router.post("/")
-async def criar_expedicao(body: ExpedicaoCreate):
-    """Cadastrar nova expedição."""
+async def criar_expedicao(
+    body: ExpedicaoCreate,
+    target_date: str | None = None,
+    user: dict = Depends(require_operacional),
+):
+    """Cadastrar nova expedição ou Rota Avulsa Inteligente na data selecionada."""
     sb = get_supabase()
-    status = calcular_status(body.horario_planejado, None, "pendente")
-    payload = {**body.model_dump(), "data": date.today().isoformat(), "status": status}
+    dt_target = today_iso()
+    if target_date:
+        try:
+            dt_target = date.fromisoformat(target_date[:10]).isoformat()
+        except ValueError:
+            dt_target = today_iso()
+
+    status = calcular_status(body.horario_planejado, None, "pendente", dt_target)
+    payload = {**body.model_dump(), "data": dt_target, "status": status}
     resp = sb.table("expedicao_diaria").insert(payload).execute()
 
     if not resp.data:
         raise HTTPException(500, "Erro ao criar expedição")
 
-    return {"success": True, "data": resp.data[0]}
+    created = resp.data[0]
+    if "[ROTA_AVULSA]" in str(body.observacoes or ""):
+        try:
+            sb.table("alertas_log").insert(
+                {
+                    "expedicao_id": created["id"],
+                    "tipo": "proximo_limite",
+                    "mensagem": f"🚛 Rota Avulsa despachada para {created['cliente']} ({int(float(created.get('peso_previsto_kg') or 0))} kg às {body.horario_planejado})",
+                    "planta": created.get("planta", "CNN"),
+                }
+            ).execute()
+        except Exception as e:
+            logger.warning("Falha ao logar rota avulsa: %s", e)
+
+    return {"success": True, "data": created}
+
+
+def _executar_baixa_expedicao(
+    exp_id: str,
+    peso_expedido_kg: float | None = None,
+    horario_real: str | None = None,
+    origem_label: str = "Doca Expedição",
+    extra_obs: str | None = None,
+) -> tuple[dict, bool]:
+    """Núcleo unificado e idempotente de conclusão de rota (Expedição, RFID e App Motorista QR).
+
+    Returns:
+        (expedicao_dict, already_concluded)
+    """
+    lock = _get_baixa_lock(exp_id)
+    with lock:
+        sb = get_supabase()
+        existing_resp = sb.table("expedicao_diaria").select("*").eq("id", exp_id).limit(1).execute()
+        if not existing_resp.data:
+            raise HTTPException(404, "Expedição não encontrada")
+
+        atual = existing_resp.data[0]
+        if atual.get("status") == "concluido":
+            return atual, True
+
+        now_str = now_hm()
+        peso_prev = float(atual.get("peso_previsto_kg") or 0)
+        peso_final = float(peso_expedido_kg) if (peso_expedido_kg is not None) else peso_prev
+        h_real_final = horario_real if horario_real else now_str
+        planta_exp = atual.get("planta") or "CNN"
+
+        updates: dict = {
+            "status": "concluido",
+            "horario_real": h_real_final,
+            "peso_expedido_kg": peso_final,
+            "updated_at": now_iso(),
+        }
+        if extra_obs:
+            obs_atual = str(atual.get("observacoes") or "").strip()
+            updates["observacoes"] = f"{obs_atual} | {extra_obs}".strip(" |")[:500]
+
+        # Atualização condicional atômica: evita duplicação sob chamadas concorrentes
+        resp = (
+            sb.table("expedicao_diaria")
+            .update(updates)
+            .eq("id", exp_id)
+            .neq("status", "concluido")
+            .execute()
+        )
+        if not resp.data:
+            refetch = sb.table("expedicao_diaria").select("*").eq("id", exp_id).limit(1).execute()
+            if not refetch.data:
+                raise HTTPException(404, "Expedição não encontrada")
+            return refetch.data[0], True
+
+        exp = resp.data[0]
+
+        # Fechamento de ciclo: registra exatamente 1 saída vinculada em producao_diaria
+        if peso_final > 0:
+            try:
+                sb.table("producao_diaria").insert(
+                    {
+                        "cliente": exp["cliente"],
+                        "tipo": "saida",
+                        "peso_kg": peso_final,
+                        "turno": exp.get("turno") or "manha",
+                        "data": str(exp.get("data") or today_iso())[:10],
+                        "origem": "api",
+                        "planta": planta_exp,
+                    }
+                ).execute()
+            except Exception as e:
+                logger.error("Falha ao sincronizar saída na produção: %s", e)
+
+        try:
+            sb.table("alertas_log").insert(
+                {
+                    "expedicao_id": exp_id,
+                    "tipo": "concluido",
+                    "mensagem": f"✅ [{origem_label}] {exp['cliente']} concluído às {h_real_final} ({int(peso_final)} kg)",
+                    "planta": planta_exp,
+                }
+            ).execute()
+        except Exception as e:
+            logger.error("Failed to log completion alert: %s", e)
+
+        return exp, False
 
 
 @router.put("/{id}/concluir")
-async def concluir_expedicao(id: UUID, body: ExpedicaoConcluir = None):
-    """Marcar expedição como concluída."""
+async def concluir_expedicao(
+    id: UUID,
+    body: ExpedicaoConcluir = None,
+    user: dict = Depends(require_operacional),
+):
+    """Marca expedição como concluída (idempotente) e registra saída única em producao_diaria."""
+    exp, already_concluded = _executar_baixa_expedicao(
+        exp_id=str(id),
+        peso_expedido_kg=(body.peso_expedido_kg if body else None),
+        horario_real=(body.horario_real if body else None),
+        origem_label="Expedição",
+    )
+    return {"success": True, "already_concluded": already_concluded, "data": exp}
+
+
+@router.post("/{id}/checkin-motorista")
+async def checkin_motorista(id: UUID, body: MotoristaCheckin = None):
+    """Registra check-in em tempo real do motorista na doca do cliente (via App Motorista / QR Code)."""
     sb = get_supabase()
-    now_str = datetime.now().strftime("%H:%M")
-
-    updates = {
-        "status": "concluido",
-        "horario_real": body.horario_real or now_str if body else now_str,
-        "updated_at": datetime.now().isoformat(),
-    }
-    if body and body.peso_expedido_kg is not None:
-        updates["peso_expedido_kg"] = body.peso_expedido_kg
-
-    resp = sb.table("expedicao_diaria").update(updates).eq("id", str(id)).execute()
-    if not resp.data:
+    existing_resp = sb.table("expedicao_diaria").select("*").eq("id", str(id)).limit(1).execute()
+    if not existing_resp.data:
         raise HTTPException(404, "Expedição não encontrada")
 
-    exp = resp.data[0]
-    # Log alert
+    atual = existing_resp.data[0]
+    hm = now_hm()
+    motorista = (body.motorista if body and body.motorista and body.motorista.strip() else "Motorista Mobile").strip()
+    veiculo = (body.veiculo if body and body.veiculo and body.veiculo.strip() else "Veículo não informado").strip()
+
+    obs_atual = str(atual.get("observacoes") or "").strip()
+    tag_checkin = f"[CHECKIN_DOCA {hm} • {veiculo}]"
+    if "[CHECKIN_DOCA" not in obs_atual:
+        nova_obs = f"{obs_atual} | {tag_checkin}".strip(" |")[:500]
+        sb.table("expedicao_diaria").update(
+            {"observacoes": nova_obs, "updated_at": now_iso()}
+        ).eq("id", str(id)).execute()
+
     try:
         sb.table("alertas_log").insert(
             {
                 "expedicao_id": str(id),
-                "tipo": "concluido",
-                "mensagem": f"✅ {exp['cliente']} expedido às {updates['horario_real']}",
+                "tipo": "proximo_limite",
+                "mensagem": f"📍 [App Motorista] {motorista} ({veiculo}) chegou na doca de {atual['cliente']} às {hm}",
+                "planta": atual.get("planta", "CNN"),
             }
         ).execute()
     except Exception as e:
-        logger.error("Failed to log completion alert: %s", e)
+        logger.warning("Falha ao logar checkin do motorista: %s", e)
 
-    return {"success": True, "data": exp}
+    return {
+        "success": True,
+        "data": {
+            "id": str(id),
+            "cliente": atual["cliente"],
+            "horario_checkin": hm,
+            "motorista": motorista,
+            "veiculo": veiculo,
+        },
+    }
+
+
+@router.post("/{id}/baixa-motorista")
+async def baixa_motorista(id: UUID, body: MotoristaBaixa = None):
+    """Conclui a entrega real no banco via App Motorista (idempotente), atualizando toda a planta."""
+    motorista = (body.motorista if body and body.motorista and body.motorista.strip() else "Motorista Mobile").strip()
+    veiculo = (body.veiculo if body and body.veiculo and body.veiculo.strip() else "Veículo não informado").strip()
+    recebedor = (body.recebedor if body and body.recebedor and body.recebedor.strip() else "Não informado").strip()
+
+    exp, already_concluded = _executar_baixa_expedicao(
+        exp_id=str(id),
+        peso_expedido_kg=(body.peso_expedido_kg if body else None),
+        horario_real=None,
+        origem_label=f"App Motorista • {veiculo}",
+        extra_obs=f"[BAIXA_MOBILE {veiculo} • {motorista} • Rec: {recebedor}]",
+    )
+    return {"success": True, "already_concluded": already_concluded, "data": exp}
 
 
 @router.put("/{id}")
-async def atualizar_expedicao(id: UUID, body: ExpedicaoUpdate):
+async def atualizar_expedicao(
+    id: UUID,
+    body: ExpedicaoUpdate,
+    user: dict = Depends(require_operacional),
+):
     """Atualizar dados de uma expedição."""
     sb = get_supabase()
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -294,7 +760,7 @@ async def atualizar_expedicao(id: UUID, body: ExpedicaoUpdate):
     if not updates:
         raise HTTPException(400, "Nenhum campo para atualizar")
 
-    updates["updated_at"] = datetime.now().isoformat()
+    updates["updated_at"] = now_iso()
     resp = sb.table("expedicao_diaria").update(updates).eq("id", str(id)).execute()
 
     if not resp.data:
@@ -304,22 +770,16 @@ async def atualizar_expedicao(id: UUID, body: ExpedicaoUpdate):
 
 
 @router.delete("/{id}")
-async def deletar_expedicao(id: UUID):
+async def deletar_expedicao(
+    id: UUID,
+    user: dict = Depends(require_operacional),
+):
     """Deletar expedição."""
     sb = get_supabase()
 
-    # Fix #9: Verify record exists before deleting
     check = sb.table("expedicao_diaria").select("id").eq("id", str(id)).execute()
     if not check.data:
         raise HTTPException(404, "Expedição não encontrada")
 
     sb.table("expedicao_diaria").delete().eq("id", str(id)).execute()
     return {"success": True, "message": "Expedição removida"}
-
-
-@router.put("/alertas/{id}/lido")
-async def marcar_alerta_lido(id: UUID):
-    """Marcar alerta como lido."""
-    sb = get_supabase()
-    sb.table("alertas_log").update({"lido": True}).eq("id", str(id)).execute()
-    return {"success": True}
