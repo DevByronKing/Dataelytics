@@ -373,8 +373,8 @@ function EficienciaContent({
           label="Eficiência Oficial"
           color={!hasEf ? 'var(--color-text-muted)' : metaOk ? 'var(--color-status-ok)' : 'var(--color-status-danger)'}
         />
-        <SummaryItem value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} label="Entrada Real" />
-        <SummaryItem value={`${(resumo.saida_total / 1000).toFixed(1)}t`} label="Saída Real" color="var(--color-elis-teal)" />
+        <SummaryItem value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} label="Entrada" />
+        <SummaryItem value={`${(resumo.saida_total / 1000).toFixed(1)}t`} label="Saída" color="var(--color-elis-teal)" />
         <SummaryItem value={`${(gap / 1000).toFixed(1)}t`} label="Saldo Planta" color="var(--color-status-warning)" />
       </div>
 
@@ -390,7 +390,7 @@ function EficienciaContent({
         }}
       >
         {!hasEf ? (
-          <>Sem apontamentos reais de entrada em producao_diaria para esta data/planta.</>
+          <>Sem apontamentos de entrada em producao_diaria para esta data/planta.</>
         ) : metaOk ? (
           <>
             ✅ Eficiência oficial <strong>{efLabel}</strong> acima da meta (≥94%).

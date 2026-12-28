@@ -133,7 +133,7 @@ export default function Dashboard() {
               Visão Executiva & Impacto
             </h1>
             <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              {selectedPlant.name} ({selectedPlant.uf}) • Indicadores canônicos (sem dados mock)
+              {selectedPlant.name} ({selectedPlant.uf}) • Indicadores canônicos (fonte única)
             </p>
           </div>
           <div className="shrink-0">
@@ -279,7 +279,7 @@ export default function Dashboard() {
             <KPICard
               label="Expedidas"
               value={stats.concluidos}
-              sub={`${(resumo.saida_total / 1000).toFixed(1)}t em saídas reais`}
+              sub={`${(resumo.saida_total / 1000).toFixed(1)}t em saídas`}
               icon="✅"
               variant="success"
               onClick={() => setActiveModal('expedidos')}
@@ -295,7 +295,7 @@ export default function Dashboard() {
             <KPICard
               label="Eficiência da Planta"
               value={efLabel}
-              sub={hasEf ? 'Meta corporativa ≥ 94%' : 'Sem entrada real no dia'}
+              sub={hasEf ? 'Meta corporativa ≥ 94%' : 'Sem entrada no dia'}
               icon="⚡"
               variant={hasEf ? (efNum >= 94 ? 'success' : 'danger') : undefined}
               className="col-span-2 lg:col-span-1"
@@ -312,7 +312,7 @@ export default function Dashboard() {
                     📈 Tendência dos Últimos 7 Dias ({chartData.length} dias corridos)
                   </h3>
                   <p className="text-[11px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                    {daysWithData7d} de 7 dia(s) com apontamento real de entrada • dias sem dados exibem lacuna honesta
+                    {daysWithData7d} de 7 dia(s) com apontamento de entrada • dias sem dados exibem lacuna honesta
                   </p>
                 </div>
                 <span
@@ -330,7 +330,7 @@ export default function Dashboard() {
                 >
                   <span className="text-2xl">📭</span>
                   <p className="text-xs font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-                    Sem apontamentos reais de produção nos 7 dias até {selectedDate || 'hoje'}
+                    Sem apontamentos de produção nos 7 dias até {selectedDate || 'hoje'}
                   </p>
                   <div className="flex flex-wrap justify-center gap-1.5 mt-1">
                     {chartData.map(d => (
@@ -525,8 +525,8 @@ export default function Dashboard() {
                 </div>
               </div>
               <div className="grid grid-cols-3 gap-2 sm:gap-3 mt-4">
-                <MiniStat label="Entrada Real" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
-                <MiniStat label="Saída Real" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
+                <MiniStat label="Entrada" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
+                <MiniStat label="Saída" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
                 <MiniStat label="Saldo Planta" value={`${(resumo.pendente / 1000).toFixed(1)}t`} color="var(--color-status-warning)" />
               </div>
             </div>

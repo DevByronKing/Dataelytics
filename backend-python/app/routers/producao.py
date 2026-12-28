@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from app.core.metrics_engine import (
     compute_operational_snapshot,
     default_include_mock,
+    fetch_all_rows,
     is_mock_producao_row,
     normalize_planta,
     normalize_target_date,
@@ -72,16 +73,20 @@ async def get_historico(
     window_30d = [(dt_ref - timedelta(days=29 - i)).isoformat() for i in range(30)]
     thirty_ago = window_30d[0]
 
-    prod_q = (
-        sb.table("producao_diaria")
-        .select("data, tipo, peso_kg, origem, planta")
-        .gte("data", thirty_ago)
-        .lte("data", today_str)
-        .limit(5000)
-    )
-    if planta_norm:
-        prod_q = prod_q.eq("planta", planta_norm)
-    prod_rows = prod_q.execute().data or []
+    def _build_q():
+        q = (
+            sb.table("producao_diaria")
+            .select("data, tipo, peso_kg, origem, planta")
+            .gte("data", thirty_ago)
+            .lte("data", today_str)
+            .order("data", desc=True)
+            .order("id")
+        )
+        if planta_norm:
+            q = q.eq("planta", planta_norm)
+        return q
+
+    prod_rows = fetch_all_rows(_build_q)
 
     real_rows = (
         prod_rows

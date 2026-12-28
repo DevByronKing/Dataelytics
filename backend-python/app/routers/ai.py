@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query
 from app.core.metrics_engine import (
     compute_operational_snapshot,
     default_include_mock,
+    fetch_all_rows,
     is_mock_expedicao_row,
     normalize_planta,
     normalize_target_date,
@@ -117,17 +118,22 @@ def _build_context(target_date: str | None = None, planta: str | None = None) ->
 
     # Ranking de atrasos (30 dias até target_date, mesma planta)
     thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
-    rank_q = (
-        sb.table("expedicao_diaria")
-        .select("cliente, status, observacoes, data, planta")
-        .eq("status", "atrasado")
-        .gte("data", thirty_ago)
-        .lte("data", today)
-        .limit(5000)
-    )
-    if planta_norm:
-        rank_q = rank_q.eq("planta", planta_norm)
-    rank_raw = rank_q.execute().data or []
+
+    def _build_rank_q():
+        q = (
+            sb.table("expedicao_diaria")
+            .select("cliente, status, observacoes, data, planta")
+            .eq("status", "atrasado")
+            .gte("data", thirty_ago)
+            .lte("data", today)
+            .order("data", desc=True)
+            .order("id")
+        )
+        if planta_norm:
+            q = q.eq("planta", planta_norm)
+        return q
+
+    rank_raw = fetch_all_rows(_build_rank_q)
     rank_rows = rank_raw if effective_include_mock else [r for r in rank_raw if not is_mock_expedicao_row(r)]
     ranking: dict[str, int] = {}
     for r in rank_rows:

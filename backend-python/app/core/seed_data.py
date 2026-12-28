@@ -277,25 +277,23 @@ def ensure_window_seeded(ref_date: date, days_back: int = 14):
     today = today_brt()
     start_date = ref_date - timedelta(days=days_back)
 
-    try:
-        resp = (
-            sb.table("expedicao_diaria")
-            .select("data")
-            .gte("data", start_date.isoformat())
-            .lte("data", ref_date.isoformat())
-            .limit(2000)
-            .execute()
-        )
-        existing_dates = {str(r["data"])[:10] for r in (resp.data or [])}
-    except Exception as e:
-        logger.error("Seed window: erro ao verificar datas: %s", e)
-        return
-
-    missing_days = [
-        start_date + timedelta(days=offset)
-        for offset in range(days_back + 1)
-        if (start_date + timedelta(days=offset)).isoformat() not in existing_dates
-    ]
+    missing_days: list[date] = []
+    for offset in range(days_back + 1):
+        d = start_date + timedelta(days=offset)
+        d_str = d.isoformat()
+        try:
+            chk = (
+                sb.table("expedicao_diaria")
+                .select("id")
+                .eq("data", d_str)
+                .limit(1)
+                .execute()
+            )
+            if not (chk.data or []):
+                missing_days.append(d)
+        except Exception as e:
+            logger.error("Seed window: erro ao verificar data %s: %s", d_str, e)
+            return
 
     if not missing_days:
         return

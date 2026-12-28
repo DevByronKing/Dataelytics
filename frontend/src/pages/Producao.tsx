@@ -88,7 +88,7 @@ export default function Producao() {
               Eficiência da Produção
             </h1>
             <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              {selectedPlant.name} ({selectedPlant.uf}) • Fonte canônica (Saída real ÷ Entrada real)
+              {selectedPlant.name} ({selectedPlant.uf}) • Fonte canônica (Saída ÷ Entrada)
             </p>
           </div>
           <div className="shrink-0">
@@ -147,7 +147,7 @@ export default function Producao() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <ProdCard
               icon="📥"
-              label="Peso Recebido (Entrada Real)"
+              label="Peso Recebido (Entrada)"
               value={`${resumo.entrada_total.toLocaleString('pt-BR')} kg`}
               sub={`${(resumo.entrada_total / 1000).toFixed(1)}t em producao_diaria`}
               color="var(--color-status-info)"
@@ -155,7 +155,7 @@ export default function Producao() {
             />
             <ProdCard
               icon="📤"
-              label="Peso Expedido (Saída Real)"
+              label="Peso Expedido (Saída)"
               value={`${resumo.saida_total.toLocaleString('pt-BR')} kg`}
               sub={`${stats.concluidos} de ${stats.total} cargas liberadas`}
               color="var(--color-elis-teal)"
@@ -167,7 +167,7 @@ export default function Producao() {
               value={efLabel}
               sub={
                 !hasEf
-                  ? 'Aguardando apontamento real de entrada'
+                  ? 'Aguardando apontamento de entrada'
                   : efNum >= 94
                   ? '🟢 Meta corporativa ≥ 94% atingida!'
                   : `🔴 Abaixo da meta (94%)`

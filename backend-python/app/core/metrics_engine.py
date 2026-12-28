@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import os
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Callable
 
 from app.core.status_engine import calcular_status
 from app.core.supabase_client import get_supabase
@@ -28,6 +28,24 @@ from app.core.timezone import today_brt, today_iso
 DIAS_SEMANA_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 META_EFICIENCIA_PCT = 94.0
 PESO_MEDIO_PECA_KG_ESTIMADO = 0.45
+POSTGREST_PAGE_SIZE = 1000
+
+
+def fetch_all_rows(
+    query_factory: Callable[[], Any],
+    page_size: int = POSTGREST_PAGE_SIZE,
+    max_rows: int = 25000,
+) -> list[dict[str, Any]]:
+    """Paginate across Supabase PostgREST's 1,000-row per-request limit."""
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while offset < max_rows:
+        batch = query_factory().range(offset, offset + page_size - 1).execute().data or []
+        rows.extend(batch)
+        if len(batch) < page_size:
+            break
+        offset += page_size
+    return rows
 
 
 def default_include_mock() -> bool:
@@ -246,37 +264,48 @@ def compute_operational_snapshot(
     dt_30d_start = (dt_ref - timedelta(days=29)).isoformat()
     window_7d = [(dt_ref - timedelta(days=6 - i)).isoformat() for i in range(7)]
 
-    # 1. Read expeditions & production for 7-day window (with cold-start auto-seed fallback if enabled)
+    # 1. Read expeditions & production for 7-day window (paginated across PostgREST 1,000-row cap)
     def _read_window():
-        exp_7d_q = (
-            sb.table("expedicao_diaria")
-            .select("*")
-            .gte("data", dt_7d_start)
-            .lte("data", today_str)
-            .order("horario_planejado")
-            .limit(5000)
+        e_rows = fetch_all_rows(
+            lambda: _apply_planta_filter(
+                sb.table("expedicao_diaria")
+                .select("*")
+                .gte("data", dt_7d_start)
+                .lte("data", today_str)
+                .order("data", desc=True)
+                .order("horario_planejado")
+                .order("id"),
+                planta_norm,
+            )
         )
-        e_rows = _apply_planta_filter(exp_7d_q, planta_norm).execute().data or []
-
-        prod_7d_q = (
-            sb.table("producao_diaria")
-            .select("*")
-            .gte("data", dt_7d_start)
-            .lte("data", today_str)
-            .limit(5000)
+        p_rows = fetch_all_rows(
+            lambda: _apply_planta_filter(
+                sb.table("producao_diaria")
+                .select("*")
+                .gte("data", dt_7d_start)
+                .lte("data", today_str)
+                .order("data", desc=True)
+                .order("id"),
+                planta_norm,
+            )
         )
-        p_rows = _apply_planta_filter(prod_7d_q, planta_norm).execute().data or []
         return e_rows, p_rows
 
     exp_7d_raw, prod_7d_raw = _read_window()
 
-    exp_hoje_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == today_str]
+    exp_hoje_raw = sorted(
+        [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == today_str],
+        key=lambda e: str(e.get("horario_planejado") or ""),
+    )
     prod_hoje_raw = [p for p in prod_7d_raw if str(p.get("data") or "")[:10] == today_str]
 
     if not exp_hoje_raw and not prod_hoje_raw:
         if _ensure_seeded_if_empty(today_str, planta_norm):
             exp_7d_raw, prod_7d_raw = _read_window()
-            exp_hoje_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == today_str]
+            exp_hoje_raw = sorted(
+                [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == today_str],
+                key=lambda e: str(e.get("horario_planejado") or ""),
+            )
             prod_hoje_raw = [p for p in prod_7d_raw if str(p.get("data") or "")[:10] == today_str]
 
     exp_d1_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == dt_d1]
@@ -404,14 +433,17 @@ def compute_operational_snapshot(
         )
 
     # 7. 30-day hidden cost estimate (explicitly tagged as parametric estimate)
-    exp_30d_q = (
-        sb.table("expedicao_diaria")
-        .select("status, observacoes, peso_previsto_kg, data")
-        .gte("data", dt_30d_start)
-        .lte("data", today_str)
-        .limit(5000)
+    exp_30d_raw = fetch_all_rows(
+        lambda: _apply_planta_filter(
+            sb.table("expedicao_diaria")
+            .select("status, observacoes, peso_previsto_kg, data")
+            .gte("data", dt_30d_start)
+            .lte("data", today_str)
+            .order("data", desc=True)
+            .order("id"),
+            planta_norm,
+        )
     )
-    exp_30d_raw = _apply_planta_filter(exp_30d_q, planta_norm).execute().data or []
     exp_30d_real, _exp_30d_mock = _split_mock_expedicao(exp_30d_raw, include_mock=effective_include_mock)
 
     atrasos_30d = sum(1 for e in exp_30d_real if e.get("status") == "atrasado")
