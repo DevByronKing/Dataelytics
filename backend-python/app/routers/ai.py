@@ -1,6 +1,7 @@
 """AI router – Gemini REST integration grounded strictly on canonical metrics_engine."""
 import logging
 import os
+import re
 from datetime import timedelta
 
 import httpx
@@ -248,8 +249,42 @@ def _ensure_ai_consistency(
     ctx: dict,
     language: str = "pt",
     plant_name: str | None = None,
+    question: str | None = None,
 ) -> str:
-    """Guarantee that external LLM output always cites exact canonical efficiency and period."""
+    """Keep external LLM output consistent with the canonical efficiency and period."""
+    efficiency_terms = re.compile(r"efici[eê]ncia|efficiency|efficacit[eé]", re.IGNORECASE)
+    if question is not None:
+        question_terms = ("efici", "efficien", "efficac", "resumo", "summary", "synthèse", "synthese")
+        if not efficiency_terms.search(text) and not any(term in question.casefold() for term in question_terms):
+            return text
+
+    percentages = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*%")
+    target_terms = ("meta", "target", "objectif")
+    clean_paragraphs = []
+    for paragraph in text.split("\n\n"):
+        clean_sentences = []
+        for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
+            if not efficiency_terms.search(sentence):
+                clean_sentences.append(sentence)
+                continue
+            claims = [float(match.group(1).replace(",", ".")) for match in percentages.finditer(sentence)]
+            if not claims:
+                clean_sentences.append(sentence)
+                continue
+            if not ctx["eficiencia_disponivel"] or ctx["eficiencia_pct"] is None:
+                continue
+            has_target_reference = any(term in sentence.casefold() for term in target_terms)
+            canonical_efficiency = float(ctx["eficiencia_pct"])
+            if all(
+                abs(claim - canonical_efficiency) < 0.05
+                or (has_target_reference and abs(claim - 94.0) < 0.05)
+                for claim in claims
+            ):
+                clean_sentences.append(sentence)
+        if clean_sentences:
+            clean_paragraphs.append(" ".join(clean_sentences))
+    text = "\n\n".join(clean_paragraphs).strip()
+
     ef_label = _canonical_ef_label(ctx, language)
     has_date = ctx["today"] in text
     unavailable_terms = {
@@ -260,7 +295,8 @@ def _ensure_ai_consistency(
     has_ef = ef_label in text if ctx["eficiencia_disponivel"] else any(term in text.lower() for term in unavailable_terms)
     if has_date and has_ef:
         return text
-    return f"{_canonical_header_line(ctx, language, plant_name)}\n\n{text}"
+    header = _canonical_header_line(ctx, language, plant_name)
+    return f"{header}\n\n{text}" if text else header
 
 
 def _quality_note(ctx: dict) -> str:
@@ -549,6 +585,15 @@ async def chat(body: AIQuestion):
         if not q.get("include_mock")
         else "- Origem dos dados: base operacional unificada alimentada pela API FastAPI (não classifique dados simulados como sensores reais)."
     )
+    history_text = "\n".join(
+        f"{'Usuário' if item.role == 'user' else 'Assistente'}: {item.content}"
+        for item in body.conversation_history
+    )
+    history_section = (
+        f"\nHISTÓRICO RECENTE DA CONVERSA (use apenas para entender referências e continuidade; os dados canônicos atuais acima prevalecem):\n{history_text}\n"
+        if history_text
+        else ""
+    )
 
     prompt = f"""Você é o Copiloto Operacional do sistema Dataelytics Elis.
 Responda em {response_language}, de forma direta e estruturada em parágrafos curtos separados por linha em branco.
@@ -568,16 +613,24 @@ DADOS CANÔNICOS OFICIAIS (período: {ctx['today']} | planta: {body.planta_nome 
 - Custo Oculto (30d, ESTIMATIVA PARAMÉTRICA): R$ {co['total_mensal']:.2f} ({co['atrasos_30d']} atrasos, {co['rotas_avulsas_30d']} rotas avulsas).
 
 REGRAS OBRIGATÓRIAS:
-1. NUNCA recalcule ou invente números. Cite exatamente a data {ctx['today']} e a Eficiência da Planta: {ef_label}.
+1. Ao falar de eficiência ou desempenho operacional, cite exatamente a data {ctx['today']} e a Eficiência da Planta: {ef_label}. NUNCA recalcule ou invente números.
 2. Diferencie claramente os dados da base canônica de estimativas paramétricas (custo oculto, peças D-1). Se faltarem dados, diga explicitamente "indisponível".
 3. Nunca chame dados demonstrativos (mock) de "sensores reais".
 4. Se houver expedições atrasadas ({s['atrasados']} > 0) e a resposta envolver atrasos ou resumo, inclua [ACTION:ALERT_WHATSAPP] na última linha.
+5. Não invente informações específicas de clientes ou expedições que não estejam listadas nos dados acima.
 
-PERGUNTA: {body.message}
+{history_section}
+PERGUNTA ATUAL: {body.message}
 """
     ai_text, used_model = await _call_gemini_api(prompt)
     if ai_text:
-        final_text = _ensure_ai_consistency(ai_text, ctx, body.language, body.planta_nome)
+        final_text = _ensure_ai_consistency(
+            ai_text,
+            ctx,
+            body.language,
+            body.planta_nome,
+            question=body.message,
+        )
         return {
             "success": True,
             "data": {

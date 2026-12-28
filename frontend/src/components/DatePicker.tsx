@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { getTodayBRTISO } from '../contexts/OperationalContext'
 import { useLanguage } from '../i18n/LanguageContext'
 
@@ -38,8 +38,7 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
 
   const containerRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
-  const [dropUp, setDropUp] = useState(false)
-  const [dropLeft, setDropLeft] = useState(false)
+  const [popoverPosition, setPopoverPosition] = useState<{ top: number; left: number } | null>(null)
 
   // Close on outside click
   useEffect(() => {
@@ -63,17 +62,38 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
     }
   }, [value])
 
-  // Calculate if the popover should drop up or to the left based on available space
-  useEffect(() => {
-    if (isOpen && containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect()
-      const spaceBelow = window.innerHeight - rect.bottom
-      const spaceRight = window.innerWidth - rect.right
+  const positionPopover = useCallback(() => {
+    const trigger = containerRef.current?.getBoundingClientRect()
+    const popover = popoverRef.current
+    if (!trigger || !popover) return
 
-      setDropUp(spaceBelow < 380)
-      setDropLeft(spaceRight < 320)
+    const padding = 12
+    const left = Math.max(
+      padding,
+      Math.min(trigger.left, window.innerWidth - popover.offsetWidth - padding),
+    )
+    const below = trigger.bottom + 8
+    const top = below + popover.offsetHeight <= window.innerHeight - padding
+      ? below
+      : Math.max(padding, trigger.top - popover.offsetHeight - 8)
+
+    setPopoverPosition({ top, left })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPopoverPosition(null)
+      return
     }
-  }, [isOpen])
+
+    positionPopover()
+    window.addEventListener('resize', positionPopover)
+    document.addEventListener('scroll', positionPopover, true)
+    return () => {
+      window.removeEventListener('resize', positionPopover)
+      document.removeEventListener('scroll', positionPopover, true)
+    }
+  }, [isOpen, locale, positionPopover, viewMonth, viewYear])
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth)
   const weekStartsMonday = locale !== 'en-US'
@@ -135,19 +155,21 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
         }).format(new Date(Date.UTC(p.year, p.month, p.day)))
       })()
     : ''
+  const todayDisplay = today
+    ? new Intl.DateTimeFormat(locale, {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(today.year, today.month, today.day)))
+    : todayStr
 
   return (
     <div ref={containerRef} className="relative inline-block" id="date-picker" style={{ zIndex: 30 }}>
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
-        style={{
-          background: 'var(--color-surface-2)',
-          border: `1px solid ${isOpen ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
-          color: value ? 'var(--color-text-primary)' : 'var(--color-text-muted)',
-          boxShadow: isOpen ? '0 0 12px rgba(0, 155, 152, 0.2)' : 'none',
-        }}
+        className={`date-picker-trigger flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors${isOpen ? ' is-open' : ''}`}
         type="button"
         aria-expanded={isOpen}
         aria-label={displayText || t('common.today')}
@@ -175,38 +197,18 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
       {isOpen && (
         <div
           ref={popoverRef}
-          className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-auto mx-auto sm:mx-0 z-50 rounded-xl overflow-hidden"
+          className="date-picker-popover fixed z-50 rounded-xl"
           style={{
-            ...(dropUp 
-              ? { bottom: '100%', marginBottom: '8px' } 
-              : { top: 'auto', marginTop: '8px' }),
-            ...(typeof window !== 'undefined' && window.innerWidth >= 640
-              ? {
-                  ...(dropUp ? { bottom: '100%', marginBottom: '8px' } : { top: '100%', marginTop: '8px' }),
-                  ...(dropLeft ? { right: 0 } : { left: 0 }),
-                }
-              : { top: '84px', bottom: 'auto' }),
-            background: 'var(--color-surface-1)',
-            border: '1px solid var(--border-subtle)',
-            boxShadow: '0 18px 45px rgba(0, 0, 0, 0.24)',
-            width: 'min(300px, calc(100vw - 24px))',
-            animation: 'fadeIn 0.15s ease-out',
+            top: popoverPosition?.top ?? 0,
+            left: popoverPosition?.left ?? 0,
+            visibility: popoverPosition ? 'visible' : 'hidden',
           }}
         >
           {/* Header */}
-          <div
-            className="flex items-center justify-between px-4 py-3"
-            style={{
-              background: 'var(--color-surface-2)',
-              borderBottom: '1px solid var(--border-subtle)',
-            }}
-          >
+          <div className="date-picker-header flex items-center justify-between px-4 py-3">
             <button
               onClick={prevMonth}
-              className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-lg font-bold"
-              style={{ color: 'var(--color-text-secondary)' }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-surface-3)')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              className="date-picker-nav w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-lg font-bold"
               type="button"
             >
               ‹
@@ -219,10 +221,7 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
             </span>
             <button
               onClick={nextMonth}
-              className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-lg font-bold"
-              style={{ color: 'var(--color-text-secondary)' }}
-              onMouseEnter={e => (e.currentTarget.style.background = 'var(--color-surface-3)')}
-              onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+              className="date-picker-nav w-8 h-8 rounded-lg flex items-center justify-center transition-colors text-lg font-bold"
               type="button"
             >
               ›
@@ -259,22 +258,7 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
                 <button
                   key={day}
                   onClick={() => selectDay(day)}
-                  className="h-9 w-full rounded-lg text-sm font-medium transition-colors hover:bg-white/5"
-                  style={{
-                    background: isSelected
-                      ? 'var(--color-elis-teal)'
-                      : isToday
-                      ? 'rgba(0, 155, 152, 0.12)'
-                      : 'transparent',
-                    color: isSelected
-                      ? 'white'
-                      : isToday
-                      ? 'var(--color-elis-teal-light)'
-                      : 'var(--color-text-secondary)',
-                    border: isToday && !isSelected ? '1px solid rgba(0, 155, 152, 0.4)' : '1px solid transparent',
-                    boxShadow: isSelected ? '0 0 12px rgba(0, 155, 152, 0.4)' : 'none',
-                    fontWeight: isToday || isSelected ? '700' : '400',
-                  }}
+                  className={`date-picker-day h-9 w-full rounded-lg text-sm font-medium transition-colors${isSelected ? ' is-selected' : ''}${isToday ? ' is-today' : ''}`}
                   type="button"
                 >
                   {day}
@@ -284,36 +268,20 @@ export default function DatePicker({ value, onChange }: DatePickerProps) {
           </div>
 
           {/* Footer */}
-          <div
-            className="flex items-center justify-between px-4 py-2.5"
-            style={{ borderTop: '1px solid var(--border-subtle)' }}
-          >
+          <div className="date-picker-footer flex items-center justify-between px-4 py-2.5">
             <button
               onClick={goToToday}
-              className="text-xs font-bold px-3 py-1.5 rounded-lg transition-all hover:scale-105"
-              style={{
-                background: 'rgba(0, 155, 152, 0.1)',
-                color: 'var(--color-elis-teal)',
-                border: '1px solid rgba(0, 155, 152, 0.2)',
-              }}
+              className="date-picker-today text-xs font-bold px-3 py-1.5 rounded-lg transition-all hover:scale-105"
               type="button"
             >
               📅 {t('common.today')}
             </button>
             <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-              {todayStr.split('-').reverse().join('/')}
+              {todayDisplay}
             </span>
           </div>
         </div>
       )}
-
-      {/* Inline animation keyframe */}
-      <style>{`
-        @keyframes fadeIn {
-          from { opacity: 0; transform: translateY(-4px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
     </div>
   )
 }
