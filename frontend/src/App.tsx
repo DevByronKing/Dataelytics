@@ -121,14 +121,18 @@ function AppContent() {
 }
 
 export default function App() {
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(() => {
+    if (typeof window === 'undefined') return true
+    return window.location.pathname !== '/motorista'
+  })
   const [fade, setFade] = useState(false)
 
   useEffect(() => {
+    if (!loading) return
     const timer1 = setTimeout(() => {
       setFade(true)
     }, 2800)
-    
+
     const timer2 = setTimeout(() => {
       setLoading(false)
     }, 3300)
@@ -137,7 +141,7 @@ export default function App() {
       clearTimeout(timer1)
       clearTimeout(timer2)
     }
-  }, [])
+  }, [loading])
 
   return (
     <LanguageProvider>

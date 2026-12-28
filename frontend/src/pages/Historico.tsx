@@ -87,7 +87,7 @@ export default function Historico() {
             📈 Histórico Mensal & Ranking de SLA
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-            {selectedPlant.name} ({selectedPlant.uf}) • 30 dias corridos até {selectedDate || 'hoje'} (exclui dados mock)
+            {selectedPlant.name} ({selectedPlant.uf}) • 30 dias corridos até {selectedDate || 'hoje'} • Fonte canônica unificada
           </p>
         </div>
 
@@ -160,7 +160,7 @@ export default function Historico() {
               ⚡ Eficiência Diária (30 Dias Corridos)
             </h3>
             <p className="text-xs mt-1" style={{ color: 'var(--color-text-muted)' }}>
-              Saída real ÷ Entrada real • dias sem apontamento exibidos como lacuna tracejada
+              Fórmula oficial: (Saída ÷ Entrada) × 100 • dias sem apontamento exibidos como lacuna tracejada
             </p>
           </div>
           <div
@@ -279,7 +279,7 @@ export default function Historico() {
       <div className="card-glass overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-white/5">
           <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
-            🏆 Ranking de Incidência de Atrasos (Últimos 30 dias reais)
+            🏆 Ranking de Incidência de Atrasos (Últimos 30 dias)
           </h3>
         </div>
 
@@ -288,7 +288,7 @@ export default function Historico() {
           {loading ? (
             <div className="text-center py-6 text-xs" style={{ color: 'var(--color-text-muted)' }}>Carregando ranking...</div>
           ) : filteredRanking.length === 0 ? (
-            <div className="text-center py-6 text-xs" style={{ color: 'var(--color-text-muted)' }}>Sem expedições reais nos últimos 30 dias.</div>
+            <div className="text-center py-6 text-xs" style={{ color: 'var(--color-text-muted)' }}>Sem expedições registradas nos últimos 30 dias.</div>
           ) : (
             filteredRanking.map((r, i) => {
               const taxa = Number(r.taxa_atraso) || 0
@@ -336,7 +336,7 @@ export default function Historico() {
               {loading ? (
                 <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--color-text-muted)' }}>Carregando ranking...</td></tr>
               ) : filteredRanking.length === 0 ? (
-                <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--color-text-muted)' }}>Sem expedições reais nos últimos 30 dias.</td></tr>
+                <tr><td colSpan={6} className="text-center py-6" style={{ color: 'var(--color-text-muted)' }}>Sem expedições registradas nos últimos 30 dias.</td></tr>
               ) : (
                 filteredRanking.map((r, i) => {
                   const taxa = Number(r.taxa_atraso) || 0

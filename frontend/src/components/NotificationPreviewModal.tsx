@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { apiFetch, triggerGlobalRefresh } from '../lib/supabase'
+import { buildOperationalQuery } from '../lib/requestGuard'
 import { useToast } from '../contexts/ToastContext'
 
 export interface DisparoPayload {
@@ -26,7 +27,7 @@ export interface DisparoReceipt {
 
 interface OmnichannelContextType {
   dispatchAlert: (payload: DisparoPayload) => Promise<void>
-  broadcastDelays: () => Promise<void>
+  broadcastDelays: (date?: string, planta?: string) => Promise<void>
   sending: boolean
 }
 
@@ -92,12 +93,13 @@ export function OmnichannelProvider({ children }: { children: React.ReactNode })
     [toast]
   )
 
-  const broadcastDelays = useCallback(async () => {
+  const broadcastDelays = useCallback(async (date?: string, planta?: string) => {
     setSending(true)
     setImgError(false)
     try {
+      const qs = buildOperationalQuery({ targetDate: date, planta })
       const res = await apiFetch<{ data: DisparoReceipt; disparados: number }>(
-        '/expedicao/broadcast-atrasos',
+        `/expedicao/broadcast-atrasos${qs}`,
         { method: 'POST' }
       )
       triggerGlobalRefresh()

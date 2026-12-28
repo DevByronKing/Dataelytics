@@ -232,7 +232,7 @@ def _quality_note(ctx: dict) -> str:
         )
     elif q.get("include_mock") and q.get("dados_simulados_api"):
         notes.append(
-            "Parte dos apontamentos do dia provém da alimentação simulada pela API FastAPI."
+            "Base operacional unificada alimentada automaticamente pela API FastAPI."
         )
     if q["dados_parciais"]:
         notes.append("Dados parciais identificados para o período (verifique entradas e saídas).")
@@ -286,7 +286,7 @@ def _smart_insights(ctx: dict) -> str:
         )
     else:
         insights.append(
-            f"🚚 **Expedição ({ctx['today']}):** Nenhuma expedição real programada para esta data/planta."
+            f"🚚 **Expedição ({ctx['today']}):** Nenhuma expedição programada para esta data/planta."
         )
 
     # ── 3: Alertas Críticos & Estimativa Financeira ──
@@ -327,7 +327,7 @@ def _smart_answer(question: str, ctx: dict) -> str:
             f"📡 **Rastreabilidade RFID ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
             f"No momento **não há tabela ou view de leituras RFID configurada no Supabase/API**. "
             f"Portanto, os contadores de peças por etapa (recepção, lavagem, secagem, dobragem e disponível) estão indisponíveis.\n\n"
-            f"Para referência, existem **{s['total']} carga(s) real(is)** em `expedicao_diaria` ({s['concluidos']} concluída(s)) e "
+            f"Para referência, existem **{s['total']} carga(s)** em `expedicao_diaria` ({s['concluidos']} concluída(s)) e "
             f"Eficiência da Planta **{ef_label}**."
         )
 
@@ -344,12 +344,12 @@ def _smart_answer(question: str, ctx: dict) -> str:
         if ctx["debito_d1_kg"] <= 0:
             return (
                 f"📉 **Passivo D-1 ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
-                f"Não há saldo não expedido de D-1 registrado em `producao_diaria` real para **{ctx['yesterday']}**.\n"
+                f"Não há saldo não expedido de D-1 registrado em `producao_diaria` para **{ctx['yesterday']}**.\n"
                 f"• **Eficiência oficial da planta hoje ({ctx['today']}):** **{ef_label}**."
             )
         return (
             f"📉 **Estimativa de Passivo D-1 ({ctx['today']} • Planta: {ctx['planta']}):**\n\n"
-            f"• Saldo não expedido real em {ctx['yesterday']}: **{ctx['debito_d1_kg']:.1f} kg**\n"
+            f"• Saldo não expedido em {ctx['yesterday']}: **{ctx['debito_d1_kg']:.1f} kg**\n"
             f"• *Estimativa em peças (0,45 kg/peça):* ~{ctx['debito_d1_pcs']} peças\n"
             f"• **Eficiência oficial da planta ({ctx['today']}):** **{ef_label}**\n"
             f"• *Eficiência ajustada por D-1 (estimativa):* "
@@ -369,7 +369,7 @@ def _smart_answer(question: str, ctx: dict) -> str:
         return (
             f"💰 **Estimativa Paramétrica de Custo Oculto & ROI (30 dias até {ctx['today']}):**\n\n"
             f"*Atenção: os valores financeiros abaixo são estimativas paramétricas baseadas nos atrasos "
-            f"({co['atrasos_30d']}) e rotas avulsas ({co['rotas_avulsas_30d']}) reais dos últimos 30 dias.*\n\n"
+            f"({co['atrasos_30d']}) e rotas avulsas ({co['rotas_avulsas_30d']}) registrados nos últimos 30 dias.*\n\n"
             f"• Custo Oculto Estimado (30d): **R$ {co['total_mensal']:,.2f}**\n"
             f"• Combustível Extra Estimado: **R$ {co['combustivel_extra']:,.2f}** | "
             f"Horas Extras Estimadas: **R$ {co['horas_extras']:,.2f}**\n"
@@ -395,17 +395,22 @@ def _smart_answer(question: str, ctx: dict) -> str:
         )
 
     if "eficiên" in q or "eficien" in q:
+        base_desc = (
+            "base operacional unificada — alimentação via API FastAPI"
+            if ctx["qualidade_dados"].get("include_mock")
+            else "apenas registros reais, sem `mock`"
+        )
         if not ctx["eficiencia_disponivel"]:
             return (
                 f"📊 **Eficiência da Planta ({ctx['today']} • Planta: {ctx['planta']}): indisponível**\n\n"
-                f"Não existem apontamentos reais de entrada em `producao_diaria` para este período/planta.\n"
+                f"Não existem apontamentos de entrada em `producao_diaria` para este período/planta.\n"
                 f"• Saída registrada: {ctx['saida']:.1f} kg\n"
                 f"• Cargas concluídas: {s['concluidos']}/{s['total']}"
             )
         q_note = _quality_note(ctx)
         return (
             f"⚡ **Eficiência da Planta ({ctx['today']} • Planta: {ctx['planta']}): {ef_label}**\n\n"
-            f"• **Fórmula oficial:** Saída ÷ Entrada × 100 (apenas registros reais, sem `mock`)\n"
+            f"• **Fórmula oficial:** Saída ÷ Entrada × 100 ({base_desc})\n"
             f"• **Entrada:** {ctx['entrada']:.1f} kg | **Saída:** {ctx['saida']:.1f} kg | **Pendente:** {ctx['pendente']:.1f} kg\n"
             f"• **Cargas concluídas:** {s['concluidos']}/{s['total']}\n"
             f"• **Por Turno:** {ctx['turnos']}"
@@ -416,7 +421,7 @@ def _smart_answer(question: str, ctx: dict) -> str:
         rank_txt = (
             "\n".join(f"{i + 1}. **{c}** — {n} ocorrência(s)" for i, (c, n) in enumerate(ctx["ranking"]))
             if ctx["ranking"]
-            else "Sem atrasos reais registrados nos últimos 30 dias."
+            else "Sem atrasos registrados nos últimos 30 dias."
         )
         return (
             f"🏆 **Gargalo Atual & Ranking de Atrasos (30 dias até {ctx['today']}):**\n\n"
@@ -436,28 +441,38 @@ async def chat(body: AIQuestion):
     ef_label = _canonical_ef_label(ctx)
     ontem_txt = f"{ctx['eficiencia_ontem']:.1f}%" if ctx["eficiencia_ontem"] is not None else "indisponível"
     q = ctx["qualidade_dados"]
+    modo_base = (
+        "base operacional unificada (alimentação automática via API FastAPI)"
+        if q.get("include_mock")
+        else "registros mock excluídos"
+    )
+    mock_line = (
+        f"- Registros demonstrativos (mock) ignorados: {q['registros_mock_producao_ignorados']} produção, {q['registros_mock_expedicao_ignorados']} expedição."
+        if not q.get("include_mock")
+        else "- Origem dos dados: base operacional unificada alimentada pela API FastAPI (não classifique dados simulados como sensores reais)."
+    )
 
     prompt = f"""Você é o Copiloto Operacional do sistema Dataelytics Elis.
 Responda em português brasileiro, de forma direta e estruturada em parágrafos curtos separados por linha em branco.
 
-DADOS CANÔNICOS OFICIAIS (período: {ctx['today']} | planta: {ctx['planta']} | registros mock excluídos):
+DADOS CANÔNICOS OFICIAIS (período: {ctx['today']} | planta: {ctx['planta']} | {modo_base}):
 - Eficiência da Planta (única fonte oficial = Saída ÷ Entrada × 100): {ef_label} (Meta: ≥ 94%). Ontem ({ctx['yesterday']}): {ontem_txt}.
-- Entrada real: {ctx['entrada']:.1f} kg | Saída real: {ctx['saida']:.1f} kg | Pendente: {ctx['pendente']:.1f} kg.
-- Expedições reais: {s['total']} cargas | {s['concluidos']} concluídas | {s['atrasados']} atrasadas | {s['proximos']} próximas (≤30min) | {s['no_prazo']} no prazo.
+- Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg | Pendente: {ctx['pendente']:.1f} kg.
+- Expedições: {s['total']} cargas | {s['concluidos']} concluídas | {s['atrasados']} atrasadas | {s['proximos']} próximas (≤30min) | {s['no_prazo']} no prazo.
 - Turnos: {ctx['turnos']}.
 - Principal gargalo: {ctx['pior_cliente']}.
-- Top atrasos (30 dias reais): {', '.join(f'{c} ({n}x)' for c, n in ctx['ranking']) or 'Nenhum'}.
+- Top atrasos (30 dias): {', '.join(f'{c} ({n}x)' for c, n in ctx['ranking']) or 'Nenhum'}.
 - Estoque crítico ({len(ctx['estoque_criticos'])}): {'; '.join(ctx['estoque_criticos']) or 'Nenhum'}.
 - Estoque baixo ({len(ctx['estoque_baixos'])}): {'; '.join(ctx['estoque_baixos']) or 'Nenhum'}.
-- Registros demonstrativos (mock) ignorados: {q['registros_mock_producao_ignorados']} produção, {q['registros_mock_expedicao_ignorados']} expedição.
+{mock_line}
 - Dados parciais: {'Sim' if q['dados_parciais'] else 'Não'}.
 - Telemetria RFID / OEE de máquinas / GPS de frota: INDISPONÍVEL (não integrada no Supabase). NUNCA invente números de peças RFID, OEE ou km.
 - Custo Oculto (30d, ESTIMATIVA PARAMÉTRICA): R$ {co['total_mensal']:.2f} ({co['atrasos_30d']} atrasos, {co['rotas_avulsas_30d']} rotas avulsas).
 
 REGRAS OBRIGATÓRIAS:
 1. NUNCA recalcule ou invente números. Cite exatamente a data {ctx['today']} e a Eficiência da Planta: {ef_label}.
-2. Diferencie claramente dados reais de estimativas paramétricas (custo oculto, peças D-1). Se faltarem dados, diga explicitamente "indisponível".
-3. Nunca chame dados demonstrativos (mock) de "reais".
+2. Diferencie claramente os dados da base canônica de estimativas paramétricas (custo oculto, peças D-1). Se faltarem dados, diga explicitamente "indisponível".
+3. Nunca chame dados demonstrativos (mock) de "sensores reais".
 4. Se houver expedições atrasadas ({s['atrasados']} > 0) e a resposta envolver atrasos ou resumo, inclua [ACTION:ALERT_WHATSAPP] na última linha.
 
 PERGUNTA: {body.message}
@@ -504,12 +519,17 @@ async def get_insights(date: str | None = None, planta: str | None = None):
     co = ctx["custo_oculto"]
     ef_label = _canonical_ef_label(ctx)
     q = ctx["qualidade_dados"]
+    qual_note = (
+        f"avise se houver dados parciais/mock ignorados: {q['registros_mock_producao_ignorados']} prod / {q['registros_mock_expedicao_ignorados']} exp"
+        if not q.get("include_mock")
+        else "fonte canônica unificada via API FastAPI"
+    )
 
     prompt = f"""Atue como Analista de Operações da Elis (planta: {ctx['planta']}, data: {ctx['today']}).
 Gere 3 blocos curtos separados por linha em branco (sem introdução), usando emojis e **negrito**:
 1. ⚡ **Eficiência da Planta** (valor oficial exato: {ef_label} | Entrada: {ctx['entrada']:.1f} kg | Saída: {ctx['saida']:.1f} kg).
 2. 🚚 **SLA & Estoque** ({s['concluidos']}/{s['total']} concluídas, {s['atrasados']} atrasos; estoque crítico: {', '.join(ctx['estoque_criticos'][:2]) or 'nenhum'}).
-3. 💰 **Ação Recomendada & Qualidade** (cite estimativa paramétrica de custo oculto R$ {co['total_mensal']:.2f}/30d e avise se houver dados parciais/mock ignorados: {q['registros_mock_producao_ignorados']} prod / {q['registros_mock_expedicao_ignorados']} exp).
+3. 💰 **Ação Recomendada & Qualidade** (cite estimativa paramétrica de custo oculto R$ {co['total_mensal']:.2f}/30d; {qual_note}).
 Nunca invente OEE, RFID ou números diferentes."""
 
     ai_text, used_model = await _call_gemini_api(prompt)

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../contexts/AuthContext'
+import { useToast } from '../contexts/ToastContext'
 import { API_BASE } from '../lib/supabase'
 
 interface Usuario {
@@ -23,21 +24,22 @@ interface Solicitacao {
 
 const PERFIL_CONFIG: Record<string, { label: string; color: string; icon: string; desc: string }> = {
   gestor:     { label: 'Gestor',     color: '#009B98', icon: '👑', desc: 'Acesso total ao sistema' },
-  expedidor:  { label: 'Expedidor',  color: '#3B82F6', icon: '🚚', desc: 'Expedição, Produção, TV e Copiloto IA' },
+  expedidor:  { label: 'Expedidor',  color: '#3B82F6', icon: '🚚', desc: 'Expedição, Produção, Rastreabilidade, Estoque, TV e Copiloto IA' },
   comum:      { label: 'Comum',      color: '#6B7280', icon: '👤', desc: 'NPS e Modo TV apenas' },
 }
 
 export default function Usuarios() {
   const { token, user: loggedUser } = useAuth()
+  const toast = useToast()
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [solicitacoes, setSolicitacoes] = useState<Solicitacao[]>([])
   const [loading, setLoading] = useState(true)
-  
+
   // Modals
   const [userModal, setUserModal] = useState(false)
   const [deleteModal, setDeleteModal] = useState<Usuario | null>(null)
-  const [feedbackModal, setFeedbackModal] = useState<{ id: string, type: 'aprovar' | 'rejeitar', nome: string } | null>(null)
-  
+  const [feedbackModal, setFeedbackModal] = useState<{ id: string; type: 'aprovar' | 'rejeitar'; nome: string } | null>(null)
+
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -54,13 +56,28 @@ export default function Usuarios() {
 
   const fetchData = () => {
     setLoading(true)
+    const parseJsonOk = async (r: Response) => {
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({ detail: `Erro HTTP ${r.status}` }))
+        throw new Error(err.detail || `Erro HTTP ${r.status}`)
+      }
+      return r.json()
+    }
     Promise.all([
-      fetch(`${API_BASE}/auth/usuarios`, { headers }).then(r => r.json()),
-      fetch(`${API_BASE}/auth/solicitacoes`, { headers }).then(r => r.json())
-    ]).then(([resUsr, resSol]) => {
-      setUsuarios(resUsr.data || [])
-      setSolicitacoes(resSol.data || [])
-    }).catch(() => {}).finally(() => setLoading(false))
+      fetch(`${API_BASE}/auth/usuarios`, { headers }).then(parseJsonOk),
+      fetch(`${API_BASE}/auth/solicitacoes`, { headers }).then(parseJsonOk),
+    ])
+      .then(([resUsr, resSol]) => {
+        setUsuarios(resUsr.data || [])
+        setSolicitacoes(resSol.data || [])
+      })
+      .catch((err: unknown) => {
+        toast.error(
+          'Erro ao carregar acessos',
+          err instanceof Error ? err.message : 'Verifique sua sessão de gestor.'
+        )
+      })
+      .finally(() => setLoading(false))
   }
 
   useEffect(() => { fetchData() }, [])
@@ -115,10 +132,11 @@ export default function Usuarios() {
     try {
       const res = await fetch(`${API_BASE}/auth/usuarios/${deleteModal.id}`, { method: 'DELETE', headers })
       if (!res.ok) throw new Error('Erro ao excluir usuário')
+      toast.success('Usuário removido', `O acesso de ${deleteModal.nome} foi revogado.`)
       fetchData()
       setDeleteModal(null)
     } catch (err: any) {
-      alert(err.message)
+      toast.error('Erro ao excluir usuário', err.message || 'Tente novamente.')
     } finally {
       setSaving(false)
     }
@@ -131,17 +149,21 @@ export default function Usuarios() {
     setSaving(true)
     try {
       const url = `${API_BASE}/auth/solicitacoes/${feedbackModal.id}/${feedbackModal.type}`
-      const res = await fetch(url, { 
-        method: 'POST', 
-        headers, 
-        body: JSON.stringify({ mensagem_resposta: feedbackMessage }) 
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ mensagem_resposta: feedbackMessage }),
       })
       if (!res.ok) throw new Error('Erro ao processar solicitação')
+      toast.success(
+        feedbackModal.type === 'aprovar' ? 'Solicitação aprovada' : 'Solicitação rejeitada',
+        `Devolutiva registrada para ${feedbackModal.nome}.`
+      )
       fetchData()
       setFeedbackModal(null)
       setFeedbackMessage('')
     } catch (err: any) {
-      alert(err.message)
+      toast.error('Erro ao processar solicitação', err.message || 'Tente novamente.')
     } finally {
       setSaving(false)
     }

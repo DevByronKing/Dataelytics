@@ -6,12 +6,11 @@ import html2pdf from 'html2pdf.js';
  * @param elementId The ID of the container element
  * @param filename The desired filename
  */
-export const exportToPDF = (elementId: string, filename: string = 'relatorio.pdf') => {
+export const exportToPDF = (elementId: string, filename: string = 'relatorio.pdf'): boolean => {
   const element = document.getElementById(elementId);
   if (!element) {
     console.error(`Elemento com ID ${elementId} não encontrado.`);
-    alert('Erro ao gerar PDF: Elemento não encontrado.');
-    return;
+    return false;
   }
 
   const isLight = document.documentElement.classList.contains('light');
@@ -24,6 +23,7 @@ export const exportToPDF = (elementId: string, filename: string = 'relatorio.pdf
   };
 
   html2pdf().set(opt).from(element).save();
+  return true;
 };
 
 /**
@@ -32,15 +32,16 @@ export const exportToPDF = (elementId: string, filename: string = 'relatorio.pdf
  * @param filename The desired filename
  * @param sheetName The name of the worksheet
  */
-export const exportToExcel = <T extends Record<string, any>>(data: T[], filename: string = 'dados.xlsx', sheetName: string = 'Sheet1') => {
+export const exportToExcel = <T extends Record<string, any>>(data: T[], filename: string = 'dados.xlsx', sheetName: string = 'Sheet1'): boolean => {
   if (!data || data.length === 0) {
-    alert('Sem dados para exportar.');
-    return;
+    console.warn('exportToExcel: sem dados para exportar.');
+    return false;
   }
 
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-  
+
   XLSX.writeFile(workbook, filename);
+  return true;
 };

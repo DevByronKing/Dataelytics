@@ -428,6 +428,138 @@ class TestFastAPIAutoSimulation(unittest.TestCase):
             except OSError:
                 pass
 
+    def test_rota_avulsa_notificar_broadcast_and_nps_resumo(self):
+        """Verify Rota Avulsa plant CNN visibility, /notificar & /broadcast-atrasos date/plant filtering, and NPS /resumo ordering."""
+        from app.routers.auth import _create_token
+
+        env_backup = {
+            k: os.environ.get(k)
+            for k in (
+                "LOCAL_SQLITE_PATH",
+                "ENABLE_DEMO_SEED",
+                "ENABLE_USER_SEED",
+                "INCLUDE_SIMULATED_DATA",
+                "SUPABASE_URL",
+                "SUPABASE_ANON_KEY",
+                "SUPABASE_SERVICE_ROLE_KEY",
+                "GEMINI_API_KEY",
+            )
+        }
+        tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmp_db.close()
+        try:
+            os.environ["LOCAL_SQLITE_PATH"] = tmp_db.name
+            os.environ["ENABLE_DEMO_SEED"] = "false"
+            os.environ["ENABLE_USER_SEED"] = "false"
+            os.environ["INCLUDE_SIMULATED_DATA"] = "true"
+            for key in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY"):
+                os.environ.pop(key, None)
+
+            supabase_client.reset_supabase_client_for_tests()
+            with TestClient(app) as client:
+                sb = supabase_client.get_supabase()
+                token = _create_token("u-gestor", "gestor@elis.com", "gestor")
+                headers = {"Authorization": f"Bearer {token}"}
+                target = "2026-12-26"
+
+                # 1. Create Rota Avulsa in CNN and ensure it appears under planta=CNN
+                create_resp = client.post(
+                    f"/api/expedicao/?target_date={target}",
+                    headers=headers,
+                    json={
+                        "cliente": "Hospital Avulso Teste",
+                        "horario_planejado": "08:00",
+                        "peso_previsto_kg": 520,
+                        "turno": "manha",
+                        "planta": "CNN",
+                        "observacoes": "[ROTA_AVULSA] Emergência",
+                    },
+                )
+                self.assertEqual(create_resp.status_code, 200)
+                exp_list = client.get(f"/api/expedicao/hoje?target_date={target}&planta=CNN").json()["data"]["expedicoes"]
+                self.assertTrue(any(e["cliente"] == "Hospital Avulso Teste" for e in exp_list))
+
+                # Seed a delayed load in another plant (Natal) to ensure broadcast honors planta filter
+                sb.table("expedicao_diaria").insert({
+                    "data": target,
+                    "cliente": "Hospital Natal",
+                    "horario_planejado": "07:00",
+                    "status": "atrasado",
+                    "peso_previsto_kg": 300,
+                    "peso_expedido_kg": 0,
+                    "turno": "manha",
+                    "planta": "Natal",
+                }).execute()
+
+                # 2. Omnichannel /notificar (IoT bottleneck alert flow)
+                notif = client.post(
+                    "/api/expedicao/notificar",
+                    headers=headers,
+                    json={
+                        "titulo": "Alerta de Manutenção IoT — Lavadora Contínua (M-03)",
+                        "cliente": "Lavadora Contínua (M-03)",
+                        "mensagem": "Teste de protocolo auditado",
+                        "tipo": "atrasado",
+                    },
+                )
+                self.assertEqual(notif.status_code, 200)
+                self.assertTrue(notif.json()["data"]["protocolo"].startswith("ELIS-"))
+
+                # 3. /broadcast-atrasos must honor target_date + planta=CNN and exclude Natal
+                bc = client.post(
+                    f"/api/expedicao/broadcast-atrasos?target_date={target}&planta=CNN",
+                    headers=headers,
+                )
+                self.assertEqual(bc.status_code, 200)
+                bc_data = bc.json()
+                self.assertTrue(bc_data["data"]["protocolo"].startswith("IA-"))
+                self.assertIn("Hospital Avulso Teste", bc_data["data"]["mensagem"])
+                self.assertNotIn("Hospital Natal", bc_data["data"]["mensagem"])
+
+                # 4. /cliente/{nome} deduplicates repeated occurrences on same day/status
+                sb.table("expedicao_diaria").insert([
+                    {"data": target, "cliente": "Hospital Avulso Teste", "horario_planejado": "08:00", "status": "atrasado", "peso_previsto_kg": 520, "peso_expedido_kg": 0, "turno": "manha", "planta": "CNN"},
+                    {"data": target, "cliente": "Hospital Avulso Teste", "horario_planejado": "08:00", "status": "atrasado", "peso_previsto_kg": 520, "peso_expedido_kg": 0, "turno": "manha", "planta": "CNN"},
+                ]).execute()
+                ficha = client.get(f"/api/expedicao/cliente/Hospital%20Avulso%20Teste?target_date={target}&planta=CNN").json()["data"]
+                self.assertEqual(len(ficha["ocorrencias"]), 1)
+
+                # 5. AI in simulation mode must match canonical efficiency and NOT claim mock excluded
+                sb.table("producao_diaria").insert([
+                    {"data": target, "cliente": "Geral", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "mock"},
+                    {"data": target, "cliente": "Hosp", "tipo": "saida", "peso_kg": 750, "turno": "manha", "planta": "CNN", "origem": "mock"},
+                ]).execute()
+                ind = client.get(f"/api/indicadores/resumo?target_date={target}&planta=CNN").json()["data"]
+                ai_chat = client.post(
+                    "/api/ai/chat",
+                    json={"message": "Qual a eficiência da planta?", "date": target, "planta": "CNN"},
+                ).json()["data"]
+                self.assertEqual(ind["resumo"]["eficiencia_pct"], 75.0)
+                self.assertEqual(ai_chat["eficiencia_pct"], 75.0)
+                self.assertIn("75.0%", ai_chat["answer"])
+                self.assertNotIn("sem `mock`", ai_chat["answer"].lower())
+                self.assertNotIn("mock excluído", ai_chat["answer"].lower())
+
+                # 6. NPS /resumo returns score and comments ordered newest first
+                client.post("/api/nps/", json={"nota": 6, "comentario": "Primeiro", "pagina": "dashboard"})
+                client.post("/api/nps/", json={"nota": 10, "comentario": "Excelente painel", "pagina": "home"})
+                nps_res = client.get("/api/nps/resumo").json()["data"]
+                self.assertEqual(nps_res["total"], 2)
+                self.assertEqual(nps_res["promotores"], 1)
+                self.assertEqual(nps_res["detratores"], 1)
+                self.assertEqual(nps_res["nps_score"], 0)
+        finally:
+            supabase_client.reset_supabase_client_for_tests()
+            for k, val in env_backup.items():
+                if val is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = val
+            try:
+                os.unlink(tmp_db.name)
+            except OSError:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

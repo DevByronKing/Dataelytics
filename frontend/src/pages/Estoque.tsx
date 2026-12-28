@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useEstoque, type EstoqueItem } from '../hooks/useData'
 import FilterBar, { FilterConfig } from '../components/FilterBar'
+import { OperationalErrorAlert } from '../components/OperationalLoader'
+import { useToast } from '../contexts/ToastContext'
 import { exportToExcel } from '../lib/exportUtils'
 import { Icons } from '../components/Icons'
 
@@ -25,12 +27,14 @@ const vazio = {
 }
 
 export default function Estoque() {
-  const { itens, resumo, loading, criar, atualizar, movimentar, deletar } = useEstoque()
+  const { itens, resumo, loading, error, refetch, criar, atualizar, movimentar, deletar } = useEstoque()
+  const toast = useToast()
   const [modal, setModal] = useState<'novo' | 'editar' | null>(null)
   const [categoriaFiltro, setCategoriaFiltro] = useState<string>('todas')
   const [statusFiltro, setStatusFiltro] = useState<string>('todos')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [movId, setMovId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<EstoqueItem | null>(null)
   const [form, setForm] = useState(vazio)
   const [mov, setMov] = useState({ tipo: 'entrada' as 'entrada' | 'saida' | 'ajuste', quantidade: 0, observacao: '' })
   const [saving, setSaving] = useState(false)
@@ -53,10 +57,28 @@ export default function Estoque() {
     try {
       if (modal === 'editar' && editingId) {
         await atualizar(editingId, form)
+        toast.success('Item atualizado', `"${form.produto}" foi salvo com sucesso.`)
       } else {
         await criar(form)
+        toast.success('Item cadastrado', `"${form.produto}" foi adicionado ao estoque.`)
       }
       setModal(null)
+    } catch (e) {
+      toast.error('Erro ao salvar item', e instanceof Error ? e.message : 'Verifique sua permissão.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmarExclusao = async () => {
+    if (!deleteTarget) return
+    setSaving(true)
+    try {
+      await deletar(deleteTarget.id)
+      toast.success('Item removido', `"${deleteTarget.produto}" foi excluído do estoque.`)
+      setDeleteTarget(null)
+    } catch (e) {
+      toast.error('Erro ao excluir item', e instanceof Error ? e.message : 'Tente novamente.')
     } finally {
       setSaving(false)
     }
@@ -102,7 +124,13 @@ export default function Estoque() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => exportToExcel(filteredItens, 'estoque-datalytics.xlsx', 'Estoque')}
+            onClick={() => {
+              if (exportToExcel(filteredItens, 'estoque-datalytics.xlsx', 'Estoque')) {
+                toast.info('Planilha exportada', 'Posição de estoque salva em .xlsx.')
+              } else {
+                toast.info('Nada para exportar', 'Não há itens correspondentes ao filtro atual.')
+              }
+            }}
             className="btn-export"
           >
             <Icons.Download className="w-3.5 h-3.5" />
@@ -118,6 +146,8 @@ export default function Estoque() {
           </button>
         </div>
       </div>
+
+      <OperationalErrorAlert error={error} onRetry={refetch} contextLabel="o estoque" />
 
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -216,7 +246,7 @@ export default function Estoque() {
                             ✏️
                           </button>
                           <button
-                            onClick={() => { if (confirm(`Excluir "${item.produto}"?`)) deletar(item.id) }}
+                            onClick={() => setDeleteTarget(item)}
                             className="px-2 py-1 rounded text-[10px] font-bold"
                             style={{ background: 'var(--color-surface-3)', border: '1px solid var(--border-subtle)', color: 'var(--color-status-danger)' }}
                             title="Excluir item"
@@ -324,14 +354,49 @@ export default function Estoque() {
                 setSaving(true)
                 try {
                   await movimentar(movId, mov.tipo, mov.quantidade, mov.observacao || undefined)
+                  toast.success('Movimentação registrada', `Saldo atualizado com sucesso (${mov.tipo}: ${mov.quantidade}).`)
                   setMovId(null)
                   setMov({ tipo: 'entrada', quantidade: 0, observacao: '' })
+                } catch (e) {
+                  toast.error('Erro na movimentação', e instanceof Error ? e.message : 'Tente novamente.')
                 } finally {
                   setSaving(false)
                 }
               }}
             >
               {saving ? 'Salvando...' : 'Confirmar'}
+            </button>
+          </div>
+        </ModalOverlay>
+      )}
+
+      {/* Modal: Confirmação de Exclusão */}
+      {deleteTarget && (
+        <ModalOverlay onClose={() => !saving && setDeleteTarget(null)}>
+          <h3 className="text-lg font-bold mb-2" style={{ color: 'var(--color-status-danger)' }}>
+            Excluir item do estoque?
+          </h3>
+          <p className="text-sm mb-5" style={{ color: 'var(--color-text-secondary)' }}>
+            Tem certeza que deseja excluir permanentemente <strong>{deleteTarget.produto}</strong>? Esta ação não pode ser desfeita.
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              className="px-4 py-2 rounded-lg text-sm font-medium"
+              style={{ background: 'var(--color-surface-3)', color: 'var(--color-text-secondary)' }}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              className="px-4 py-2 rounded-lg text-sm font-bold text-white disabled:opacity-50"
+              style={{ background: 'var(--color-status-danger)' }}
+              onClick={confirmarExclusao}
+            >
+              {saving ? 'Excluindo...' : 'Confirmar Exclusão'}
             </button>
           </div>
         </ModalOverlay>

@@ -18,7 +18,7 @@ interface ChatMessage {
 const QUICK_PROMPTS = [
   {
     label: '⚡ Eficiência Oficial',
-    prompt: 'Qual a Eficiência da Planta oficial para a data e planta selecionadas? Explique a base de cálculo e se há dados parciais ou mock.',
+    prompt: 'Qual a Eficiência da Planta oficial para a data e planta selecionadas? Explique a base de cálculo e o status das cargas.',
   },
   {
     label: '📉 Passivo D-1',
@@ -73,7 +73,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
         signal: token.signal,
         body: JSON.stringify({
           message:
-            'Faça uma análise operacional objetiva da data e planta selecionadas em blocos curtos: (1) Eficiência da Planta oficial (ou informe se está indisponível), (2) Expedições atrasadas/pendentes, (3) Alertas de Estoque, (4) Qualidade dos dados (mock/parciais/estimativas).',
+            'Faça uma análise operacional objetiva da data e planta selecionadas em blocos curtos: (1) Eficiência da Planta oficial (ou informe se está indisponível), (2) Expedições atrasadas/pendentes, (3) Alertas de Estoque, (4) Status operacional e recomendações.',
           date: date || undefined,
           planta: planta || undefined,
         }),
@@ -239,7 +239,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
         {hasAlertAction && (
           <button
             disabled={sending}
-            onClick={() => broadcastDelays()}
+            onClick={() => broadcastDelays(date, planta)}
             className="mt-2 w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-xs font-bold rounded-xl shadow-lg transition-all hover:scale-[1.01] flex justify-center items-center gap-2 disabled:opacity-50"
           >
             <span>📲</span>
@@ -284,7 +284,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta }) => {
                 </span>
               </h2>
               <p className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
-                {date || 'Hoje'} • Planta: {planta || 'Consolidado'} • Mock excluído
+                {date || 'Hoje'} • Planta: {planta || 'Consolidado'} • Sincronizado com Dashboard
               </p>
             </div>
             <div className="flex items-center gap-1">

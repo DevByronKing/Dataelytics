@@ -479,7 +479,7 @@ export default function Dashboard() {
             <div className="lg:col-span-2 card-glass p-4 sm:p-6">
               <h3 className="text-sm font-semibold mb-4 flex items-center gap-2" style={{ color: 'var(--color-text-primary)' }}>
                 ⚡ Eficiência da Planta (Fonte Canônica)
-                <HelpIcon text="Fórmula oficial única: (Saída real ÷ Entrada real) × 100 em producao_diaria (excluindo origem='mock'). Idêntica no Dashboard, Produção, TV e Copiloto IA." />
+                <HelpIcon text="Fórmula oficial única: (Saída ÷ Entrada) × 100 em producao_diaria. Idêntica na Home, Dashboard, Produção, Modo TV e Copiloto IA." />
               </h3>
               <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 mb-4">
                 <div>
