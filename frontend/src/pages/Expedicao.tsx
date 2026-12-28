@@ -17,14 +17,7 @@ import { useOmnichannel } from '../components/NotificationPreviewModal'
 import { useToast } from '../contexts/ToastContext'
 import { useOperational } from '../contexts/OperationalContext'
 import { exportToExcel } from '../lib/exportUtils'
-
-const STATUS_CONFIG: Record<string, { label: string; dot: string; bg: string }> = {
-  concluido: { label: 'Concluído', dot: 'done', bg: 'transparent' },
-  no_prazo: { label: 'No Prazo', dot: 'ok', bg: 'transparent' },
-  pendente: { label: 'Pendente', dot: 'ok', bg: 'transparent' },
-  proximo: { label: 'Próximo', dot: 'warning', bg: 'rgba(245,158,11,0.05)' },
-  atrasado: { label: 'Atrasado', dot: 'danger', bg: 'rgba(239,68,68,0.06)' },
-}
+import { useLanguage } from '../i18n/LanguageContext'
 
 const CONTRATOS_PADRAO = [
   'Hospital Sírio Libanês',
@@ -38,6 +31,7 @@ const CONTRATOS_PADRAO = [
 ]
 
 export default function Expedicao() {
+  const { t, locale } = useLanguage()
   const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
   const {
     expedicoes,
@@ -72,6 +66,13 @@ export default function Expedicao() {
 
   const { dispatchAlert, sending } = useOmnichannel()
   const toast = useToast()
+  const statusConfig: Record<string, { label: string; dot: string; bg: string }> = {
+    concluido: { label: t('status.concluded'), dot: 'done', bg: 'transparent' },
+    no_prazo: { label: t('status.onTime'), dot: 'ok', bg: 'transparent' },
+    pendente: { label: t('status.pending'), dot: 'ok', bg: 'transparent' },
+    proximo: { label: t('status.near'), dot: 'warning', bg: 'rgba(245,158,11,0.05)' },
+    atrasado: { label: t('status.overdue'), dot: 'danger', bg: 'rgba(239,68,68,0.06)' },
+  }
 
   const statusWeight: Record<string, number> = {
     atrasado: 1,
@@ -101,28 +102,28 @@ export default function Expedicao() {
   const filterConfigs: FilterConfig[] = [
     {
       key: 'status',
-      label: 'Status',
+      label: t('common.status'),
       value: statusFilter,
       onChange: setStatusFilter,
       options: [
-        { value: 'todos', label: 'Todos' },
-        { value: 'concluido', label: 'Concluído' },
-        { value: 'no_prazo', label: 'No Prazo' },
-        { value: 'pendente', label: 'Pendente' },
-        { value: 'proximo', label: 'Próximo' },
-        { value: 'atrasado', label: 'Atrasado' },
+        { value: 'todos', label: t('common.all') },
+        { value: 'concluido', label: t('status.concluded') },
+        { value: 'no_prazo', label: t('status.onTime') },
+        { value: 'pendente', label: t('status.pending') },
+        { value: 'proximo', label: t('status.near') },
+        { value: 'atrasado', label: t('status.overdue') },
       ],
     },
     {
       key: 'turno',
-      label: 'Turno',
+      label: t('exp.shift'),
       value: turnoFilter,
       onChange: setTurnoFilter,
       options: [
-        { value: 'todos', label: 'Todos' },
-        { value: 'manha', label: 'Manhã' },
-        { value: 'tarde', label: 'Tarde' },
-        { value: 'noite', label: 'Noite' },
+        { value: 'todos', label: t('common.all') },
+        { value: 'manha', label: t('exp.morning') },
+        { value: 'tarde', label: t('exp.noon') },
+        { value: 'noite', label: t('exp.night') },
       ],
     },
   ]
@@ -132,7 +133,9 @@ export default function Expedicao() {
     new Set([...atrasadosReais.map(e => e.cliente), ...expedicoes.map(e => e.cliente), ...CONTRATOS_PADRAO])
   )
 
-  const veiculoSugerido = rotaPeso <= 650 ? 'FROTA-15 (VUC Rápido • Cap. 800kg)' : 'FROTA-08 (Toco • Cap. 3.500kg)'
+  const veiculoSugerido = rotaPeso <= 650
+    ? `FROTA-15 (${t('exp.fastVuc')} • ${t('exp.capacity')} 800kg)`
+    : `FROTA-08 (${t('exp.truck')} • ${t('exp.capacity')} 3,500kg)`
   const custoEstimadoRota = +(215 + rotaPeso * 0.16 + (rotaMotivo.includes('Cirúrgica') ? 65 : 0)).toFixed(2)
 
   const handleExecutarRotaAvulsa = async () => {
@@ -150,13 +153,13 @@ export default function Expedicao() {
         observacoes: `[ROTA_AVULSA] ${rotaMotivo} | Veículo: ${veiculoSugerido} | Custo Extra: R$ ${custoEstimadoRota.toFixed(2)}`,
       })
       toast.success(
-        `Rota Avulsa programada para ${rotaCliente}`,
-        `${rotaPeso} kg às ${rotaHorario} • Impacto financeiro contabilizado no Dashboard.`
+        `${t('exp.routeScheduled')} ${rotaCliente}`,
+        `${rotaPeso} kg • ${t('exp.routeImpact')}`
       )
       setIsModalRotaOpen(false)
       setRotaCliente('')
     } catch (e) {
-      toast.error('Erro ao criar Rota Avulsa', e instanceof Error ? e.message : 'Tente novamente.')
+      toast.error(t('exp.createRouteError'), e instanceof Error ? e.message : t('common.tryAgain'))
     } finally {
       setSavingRota(false)
     }
@@ -168,11 +171,11 @@ export default function Expedicao() {
       await concluir(id, pesoConfirmado)
       setConfirmTarget(null)
       toast.success(
-        `Carga de ${cliente} expedida!`,
-        `${pesoConfirmado.toLocaleString('pt-BR')} kg sincronizados automaticamente no Dashboard e na Eficiência da Planta.`
+        `${t('exp.loadOf')} ${cliente} ${t('exp.loadShipped')}`,
+        `${pesoConfirmado.toLocaleString(locale)} kg ${t('exp.syncDashAndEfficiency')}`
       )
     } catch (e) {
-      toast.error('Falha ao concluir expedição', e instanceof Error ? e.message : 'Verifique sua permissão.')
+      toast.error(t('exp.completeError'), e instanceof Error ? e.message : t('exp.permissionError'))
     }
   }
 
@@ -183,14 +186,14 @@ export default function Expedicao() {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-base sm:text-xl font-bold m-0 leading-snug" style={{ color: 'var(--color-text-primary)' }}>
-              Farol da Expedição
+              {t('exp.title')}
             </h1>
             <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              Unidade {selectedPlant.name} ({selectedPlant.uf}) • Janelas BRT, trava D-1 (94%) e despacho
+              {selectedPlant.name} ({selectedPlant.uf}) • {t('exp.headerSub')}
             </p>
           </div>
           <div className="shrink-0">
-            <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
+            <DatePicker value={selectedDate} onChange={setSelectedDate} />
           </div>
         </div>
 
@@ -202,7 +205,7 @@ export default function Expedicao() {
             className="col-span-2 sm:col-span-1 justify-center flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold text-white shadow-md transition-transform hover:scale-105"
             style={{ background: 'var(--color-elis-teal-dark)', boxShadow: '0 4px 14px rgba(0, 155, 152, 0.30)' }}
           >
-            ➕ Rota Avulsa Inteligente
+            ➕ {t('exp.extraRouteBtn')}
           </button>
 
           <button
@@ -215,7 +218,7 @@ export default function Expedicao() {
               border: '1px solid rgba(0, 155, 152, 0.35)',
             }}
           >
-            📱 QR Motorista
+            📱 {t('exp.qrDriver')}
           </button>
 
           <button
@@ -223,7 +226,7 @@ export default function Expedicao() {
             onClick={() => {
               exportToExcel(
                 filtered.map(e => ({
-                  Status: STATUS_CONFIG[e.status]?.label || e.status,
+                  Status: statusConfig[e.status]?.label || e.status,
                   Cliente: e.cliente,
                   Turno: e.turno,
                   Horario_Planejado: e.horario_planejado?.slice(0, 5),
@@ -235,7 +238,7 @@ export default function Expedicao() {
                 `expedicao_elis_${selectedDate || 'hoje'}.xlsx`,
                 'Expedicao'
               )
-              toast.info('Planilha exportada', 'Programação de expedição salva em .xlsx.')
+              toast.info(t('exp.exported'), t('exp.exportedBody'))
             }}
             className="hidden sm:flex px-3 py-2 rounded-lg text-xs font-semibold transition-transform hover:scale-105 items-center whitespace-nowrap"
             style={{
@@ -244,7 +247,7 @@ export default function Expedicao() {
               border: '1px solid var(--border-subtle)',
             }}
           >
-            📊 Exportar .xlsx
+            📊 {t('exp.exportXlsx')}
           </button>
         </div>
       </div>
@@ -272,10 +275,10 @@ export default function Expedicao() {
                 <span className="text-xl sm:text-2xl shrink-0">⚠️</span>
                 <div>
                   <p className="text-xs sm:text-sm font-bold" style={{ color: 'var(--color-status-danger)' }}>
-                    {atrasadosReais.length} expedição(ões) fora da janela contratual!
+                    {atrasadosReais.length} {t('exp.slaExceeded')}
                   </p>
                   <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
-                    Clientes impactados:{' '}
+                    {t('exp.impacted')}:{' '}
                     <strong>{atrasadosReais.slice(0, 3).map(e => e.cliente).join(', ')}</strong>
                     {atrasadosReais.length > 3 ? ` e +${atrasadosReais.length - 3}` : ''}
                   </p>
@@ -293,7 +296,7 @@ export default function Expedicao() {
                       labels: top.map(e => e.cliente.slice(0, 18)),
                       datasets: [
                         {
-                          label: 'Volume Retido (kg)',
+                          label: t('exp.retainedVolume'),
                           data: top.map(e => e.peso_previsto_kg || 0),
                           backgroundColor: '#ef4444',
                         },
@@ -307,14 +310,14 @@ export default function Expedicao() {
                     .join('\n')
 
                   const text =
-                    `🚨 *ALERTA CRÍTICO DE SLA — DATALYTICS ELIS* 🚨\n\n` +
-                    `Detectamos *${atrasadosReais.length} carga(s)* com janela vencida na unidade ${selectedPlant.name} (${selectedPlant.uf}):\n\n` +
+                    `🚨 *${t('exp.criticalSlaTitle')} — DATALYTICS ELIS* 🚨\n\n` +
+                    `${t('exp.detectedOverdue')} *${atrasadosReais.length}* ${t('exp.loadsAt')} ${selectedPlant.name} (${selectedPlant.uf}):\n\n` +
                     `${lista}\n\n` +
-                    `⚠️ Risco de ruptura de enxoval hospitalar/hoteleiro.\n` +
-                    `_Acionado via Motor de Regras Datalytics_`
+                    `⚠️ ${t('exp.supplyRisk')}\n` +
+                    `_${t('exp.triggeredByRules')}_`
 
                   dispatchAlert({
-                    titulo: `Alerta de Risco de SLA (${atrasadosReais.length} atraso(s))`,
+                    titulo: `${t('exp.slaAlertTitle')} (${atrasadosReais.length})`,
                     mensagem: text,
                     cliente: top[0]?.cliente,
                     expedicao_id: top[0]?.id,
@@ -326,25 +329,25 @@ export default function Expedicao() {
                 style={{ background: '#ef4444', color: 'white' }}
               >
                 <span>📲</span>
-                {sending ? 'Disparando...' : 'Alertar Risco de SLA'}
+                {sending ? t('exp.sending') : t('exp.alertRisk')}
               </button>
             </div>
           )}
 
           {/* KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
-            <FilterCard label="Total Previsto" value={stats.total} onClick={() => setActiveModal('total')} />
-            <FilterCard label="No Prazo" value={stats.no_prazo} color="var(--color-status-ok)" onClick={() => setActiveModal('no_prazo')} />
-            <FilterCard label="Próximos (≤30m)" value={stats.proximos} color="var(--color-status-warning)" onClick={() => setActiveModal('proximo')} />
-            <FilterCard label="Atrasados" value={stats.atrasados} color="var(--color-status-danger)" onClick={() => setActiveModal('atrasados')} />
-            <FilterCard label="Concluídos" value={stats.concluidos} color="var(--color-elis-teal)" className="col-span-2 md:col-span-1" onClick={() => setActiveModal('expedidos')} />
+            <FilterCard label={t('exp.totalPlanned')} value={stats.total} onClick={() => setActiveModal('total')} detailsLabel={t('common.clickDetails')} />
+            <FilterCard label={t('exp.onTime')} value={stats.no_prazo} color="var(--color-status-ok)" onClick={() => setActiveModal('no_prazo')} detailsLabel={t('common.clickDetails')} />
+            <FilterCard label={t('exp.near30')} value={stats.proximos} color="var(--color-status-warning)" onClick={() => setActiveModal('proximo')} detailsLabel={t('common.clickDetails')} />
+            <FilterCard label={t('exp.delayed')} value={stats.atrasados} color="var(--color-status-danger)" onClick={() => setActiveModal('atrasados')} detailsLabel={t('common.clickDetails')} />
+            <FilterCard label={t('exp.completed')} value={stats.concluidos} color="var(--color-elis-teal)" className="col-span-2 md:col-span-1" onClick={() => setActiveModal('expedidos')} detailsLabel={t('common.clickDetails')} />
           </div>
 
           {/* Main Dock Schedule: Mobile Operational Cards (<md) + Desktop Table (>=md) */}
           <div className="card-glass overflow-hidden">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3.5 sm:p-4 border-b border-white/5 gap-3">
               <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
-                🚚 Programação Diária de Doca ({filtered.length})
+                🚚 {t('exp.dailyDock')} ({filtered.length})
               </h3>
               <FilterBar filters={filterConfigs} />
             </div>
@@ -353,17 +356,17 @@ export default function Expedicao() {
             <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
               {filtered.length === 0 ? (
                 <div className="text-center py-8 text-xs px-4" style={{ color: 'var(--color-text-muted)' }}>
-                  Nenhuma expedição encontrada para os filtros selecionados.
+                  {t('exp.noFilterResults')}
                 </div>
               ) : (
                 filtered.map(exp => {
-                  const cfg = STATUS_CONFIG[exp.status] || STATUS_CONFIG.pendente
+                  const cfg = statusConfig[exp.status] || statusConfig.pendente
                   const coletadoD1 = exp.coletado_d1_kg || exp.peso_previsto_kg || 0
                   const indiceD1 = exp.indice_d1_pct ?? 100
                   const isRuleBroken = Boolean(exp.quebra_regra_d1)
                   const isRotaAvulsa = Boolean(exp.observacoes?.includes('[ROTA_AVULSA]'))
                   const hasCheckin = Boolean(exp.observacoes?.includes('[CHECKIN_DOCA'))
-                  const turnoLabel = exp.turno === 'manha' ? 'Manhã' : exp.turno === 'tarde' ? 'Tarde' : 'Noite'
+                  const turnoLabel = exp.turno === 'manha' ? t('exp.morning') : exp.turno === 'tarde' ? t('exp.noon') : t('exp.night')
 
                   return (
                     <div
@@ -398,7 +401,7 @@ export default function Expedicao() {
                                 className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                                 style={{ background: 'rgba(59,130,246,0.16)', color: 'var(--color-status-info)' }}
                               >
-                                🚛 Rota Avulsa
+                                🚛 {t('exp.extraRoute')}
                               </span>
                             )}
                             {hasCheckin && exp.status !== 'concluido' && (
@@ -406,7 +409,7 @@ export default function Expedicao() {
                                 className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                                 style={{ background: 'rgba(0,155,152,0.16)', color: 'var(--color-elis-teal)' }}
                               >
-                                📍 Motorista na Doca
+                                📍 {t('exp.driverAtDock')}
                               </span>
                             )}
                             {isRuleBroken && (
@@ -442,19 +445,19 @@ export default function Expedicao() {
                           }}
                         >
                           <div className="flex justify-between items-center font-bold text-red-400">
-                            <span>Alerta Regra 94% (Débito D-1)</span>
+                            <span>{t('exp.rule94')}</span>
                             <button type="button" onClick={() => setOpenD1PopoverId(null)} className="opacity-70 px-1">
                               ✕
                             </button>
                           </div>
                           <div className="grid grid-cols-2 gap-2 text-[11px]">
                             <div>
-                              <span style={{ color: 'var(--color-text-muted)' }}>Demanda c/ D-1: </span>
-                              <strong className="font-mono">{Math.round(coletadoD1).toLocaleString('pt-BR')} kg</strong>
+                              <span style={{ color: 'var(--color-text-muted)' }}>{t('exp.demandD1')} </span>
+                              <strong className="font-mono">{Math.round(coletadoD1).toLocaleString(locale)} kg</strong>
                             </div>
                             <div>
-                              <span style={{ color: 'var(--color-text-muted)' }}>Programado D0: </span>
-                              <strong className="font-mono">{(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg</strong>
+                              <span style={{ color: 'var(--color-text-muted)' }}>{t('exp.scheduledD0')} </span>
+                              <strong className="font-mono">{(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg</strong>
                             </div>
                           </div>
                           <button
@@ -464,15 +467,15 @@ export default function Expedicao() {
                             onClick={() => {
                               setOpenD1PopoverId(null)
                               const msg =
-                                `🚨 *ALERTA DATALYTICS — Quebra de Regra D-1 (<94%)*\n\n` +
-                                `📋 *Cliente:* ${exp.cliente}\n` +
-                                `⏰ *Janela:* ${exp.horario_planejado?.slice(0, 5)}\n` +
-                                `📦 Demanda acumulada D-1: *${Math.round(coletadoD1).toLocaleString('pt-BR')} kg*\n` +
-                                `🚚 Programado hoje: *${(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg*\n` +
-                                `⚠️ *Cobertura: ${indiceD1.toFixed(1)}%* (Meta ≥ 94%)`
+                                `🚨 *DATALYTICS — ${t('exp.d1RuleBroken')}*\n\n` +
+                                `📋 *${t('common.client')}:* ${exp.cliente}\n` +
+                                `⏰ *${t('exp.window')}:* ${exp.horario_planejado?.slice(0, 5)}\n` +
+                                `📦 ${t('exp.accumulatedDemand')}: *${Math.round(coletadoD1).toLocaleString(locale)} kg*\n` +
+                                `🚚 ${t('exp.scheduledToday')}: *${(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg*\n` +
+                                `⚠️ *${t('exp.coverage')}: ${indiceD1.toFixed(1)}%* (${t('exp.goal94')})`
 
                               dispatchAlert({
-                                titulo: `Alerta Regra D-1 — ${exp.cliente}`,
+                                titulo: `${t('exp.d1AlertTitle')} — ${exp.cliente}`,
                                 mensagem: msg,
                                 cliente: exp.cliente,
                                 expedicao_id: exp.id,
@@ -480,18 +483,18 @@ export default function Expedicao() {
                               })
                             }}
                           >
-                            <span>📲</span> Notificar Supervisão
+                            <span>📲</span> {t('exp.notifySupervision')}
                           </button>
                         </div>
                       )}
 
                       <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl text-center" style={{ background: 'var(--color-surface-2)' }}>
                         <div>
-                          <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>Planejado</p>
+                          <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>{t('exp.planned')}</p>
                           <p className="font-mono text-xs font-bold mt-0.5">{exp.horario_planejado?.slice(0, 5)}</p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>Realizado</p>
+                          <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>{t('exp.actual')}</p>
                           <p
                             className="font-mono text-xs font-bold mt-0.5"
                             style={{ color: exp.horario_real ? 'var(--color-elis-teal)' : 'var(--color-text-muted)' }}
@@ -500,9 +503,9 @@ export default function Expedicao() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>Volume</p>
+                          <p className="text-[10px] uppercase" style={{ color: 'var(--color-text-muted)' }}>{t('exp.volume')}</p>
                           <p className="font-mono text-xs font-bold mt-0.5">
-                            {(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg
+                            {(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg
                           </p>
                         </div>
                       </div>
@@ -517,7 +520,7 @@ export default function Expedicao() {
                                 cliente: exp.cliente,
                                 horario_planejado: exp.horario_planejado,
                                 peso_previsto_kg: exp.peso_previsto_kg,
-                                origemLabel: 'Farol da Expedição — Doca',
+                                origemLabel: `${t('exp.title')} — ${t('exp.dock')}`,
                               })
                             }
                             className="flex-1 text-xs py-2.5 rounded-xl font-bold transition-all active:scale-98 shadow-md"
@@ -529,7 +532,7 @@ export default function Expedicao() {
                               color: 'white',
                             }}
                           >
-                            ✅ CONCLUIR ROTA
+                            ✅ {t('exp.completeRoute')}
                           </button>
                           <button
                             type="button"
@@ -540,14 +543,14 @@ export default function Expedicao() {
                               color: 'var(--color-elis-teal)',
                               border: '1px solid rgba(0,155,152,0.3)',
                             }}
-                            title="QR Code para App Motorista"
+                            title={t('exp.qrForDriverApp')}
                           >
                             📱 QR
                           </button>
                         </div>
                       ) : (
                         <div className="text-center py-1 text-xs font-semibold" style={{ color: 'var(--color-status-ok)' }}>
-                          ✓ Expedido ({(exp.peso_expedido_kg || exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg)
+                          ✓ {t('exp.shipped')} ({(exp.peso_expedido_kg || exp.peso_previsto_kg || 0).toLocaleString(locale)} kg)
                         </div>
                       )}
                     </div>
@@ -562,25 +565,25 @@ export default function Expedicao() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Status</th>
-                      <th>Cliente</th>
-                      <th>Turno</th>
-                      <th>Planejado</th>
-                      <th>Realizado</th>
-                      <th>Peso (kg)</th>
-                      <th>Ação Operacional</th>
+                      <th>{t('common.status')}</th>
+                      <th>{t('common.client')}</th>
+                      <th>{t('exp.shift')}</th>
+                      <th>{t('exp.planned')}</th>
+                      <th>{t('exp.actual')}</th>
+                      <th>{t('exp.weightKg')}</th>
+                      <th>{t('common.actions')}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filtered.length === 0 ? (
                       <tr>
                         <td colSpan={7} className="text-center py-8" style={{ color: 'var(--color-text-muted)' }}>
-                          Nenhuma expedição encontrada para os filtros selecionados.
+                          {t('exp.noFilterResults')}
                         </td>
                       </tr>
                     ) : (
                       filtered.map((exp, rowIdx) => {
-                        const cfg = STATUS_CONFIG[exp.status] || STATUS_CONFIG.pendente
+                        const cfg = statusConfig[exp.status] || statusConfig.pendente
                         const coletadoD1 = exp.coletado_d1_kg || exp.peso_previsto_kg || 0
                         const indiceD1 = exp.indice_d1_pct ?? 100
                         const isRuleBroken = Boolean(exp.quebra_regra_d1)
@@ -623,7 +626,7 @@ export default function Expedicao() {
                                     className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                                     style={{ background: 'rgba(59,130,246,0.16)', color: 'var(--color-status-info)' }}
                                   >
-                                    🚛 Rota Avulsa
+                                    🚛 {t('exp.extraRoute')}
                                   </span>
                                 )}
 
@@ -632,7 +635,7 @@ export default function Expedicao() {
                                     className="text-[10px] font-bold px-2 py-0.5 rounded-full"
                                     style={{ background: 'rgba(0,155,152,0.16)', color: 'var(--color-elis-teal)' }}
                                   >
-                                    📍 Na Doca
+                                    📍 {t('exp.driverAtDock')}
                                   </span>
                                 )}
 
@@ -660,7 +663,7 @@ export default function Expedicao() {
                                         }}
                                       >
                                         <div className="flex justify-between items-center mb-2 pb-1 border-b border-red-500/30">
-                                          <p className="font-bold text-red-400">Alerta Regra 94% (D-1)</p>
+                                          <p className="font-bold text-red-400">{t('exp.rule94')}</p>
                                           <button
                                             type="button"
                                             onClick={() => setOpenD1PopoverId(null)}
@@ -671,16 +674,16 @@ export default function Expedicao() {
                                         </div>
                                         <div className="space-y-1 mb-2">
                                           <div className="flex justify-between">
-                                            <span style={{ color: 'var(--color-text-muted)' }}>Demanda c/ D-1:</span>
-                                            <span className="font-mono">{Math.round(coletadoD1).toLocaleString('pt-BR')} kg</span>
+                                            <span style={{ color: 'var(--color-text-muted)' }}>{t('exp.demandD1')}</span>
+                                            <span className="font-mono">{Math.round(coletadoD1).toLocaleString(locale)} kg</span>
                                           </div>
                                           <div className="flex justify-between">
-                                            <span style={{ color: 'var(--color-text-muted)' }}>Programado D0:</span>
-                                            <span className="font-mono">{(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg</span>
+                                            <span style={{ color: 'var(--color-text-muted)' }}>{t('exp.scheduledD0')}</span>
+                                            <span className="font-mono">{(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg</span>
                                           </div>
                                         </div>
                                         <p className="font-bold text-center bg-red-500/15 py-1 rounded text-red-400">
-                                          Cobertura: {indiceD1.toFixed(1)}% (Meta ≥ 94%)
+                                          {t('exp.coverage')}: {indiceD1.toFixed(1)}% ({t('exp.goal94')})
                                         </p>
                                         <button
                                           type="button"
@@ -689,15 +692,15 @@ export default function Expedicao() {
                                           onClick={() => {
                                             setOpenD1PopoverId(null)
                                             const msg =
-                                              `🚨 *ALERTA DATALYTICS — Quebra de Regra D-1 (<94%)*\n\n` +
-                                              `📋 *Cliente:* ${exp.cliente}\n` +
-                                              `⏰ *Janela:* ${exp.horario_planejado?.slice(0, 5)}\n` +
-                                              `📦 Demanda acumulada D-1: *${Math.round(coletadoD1).toLocaleString('pt-BR')} kg*\n` +
-                                              `🚚 Programado hoje: *${(exp.peso_previsto_kg || 0).toLocaleString('pt-BR')} kg*\n` +
-                                              `⚠️ *Cobertura: ${indiceD1.toFixed(1)}%* (Meta ≥ 94%)`
+                                              `🚨 *DATALYTICS — ${t('exp.d1RuleBroken')}*\n\n` +
+                                              `📋 *${t('common.client')}:* ${exp.cliente}\n` +
+                                              `⏰ *${t('exp.window')}:* ${exp.horario_planejado?.slice(0, 5)}\n` +
+                                              `📦 ${t('exp.accumulatedDemand')}: *${Math.round(coletadoD1).toLocaleString(locale)} kg*\n` +
+                                              `🚚 ${t('exp.scheduledToday')}: *${(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg*\n` +
+                                              `⚠️ *${t('exp.coverage')}: ${indiceD1.toFixed(1)}%* (${t('exp.goal94')})`
 
                                             dispatchAlert({
-                                              titulo: `Alerta Regra D-1 — ${exp.cliente}`,
+                                              titulo: `${t('exp.d1AlertTitle')} — ${exp.cliente}`,
                                               mensagem: msg,
                                               cliente: exp.cliente,
                                               expedicao_id: exp.id,
@@ -705,7 +708,7 @@ export default function Expedicao() {
                                             })
                                           }}
                                         >
-                                          <span>📲</span> Notificar Supervisão
+                                          <span>📲</span> {t('exp.notifySupervision')}
                                         </button>
                                       </div>
                                     )}
@@ -714,7 +717,7 @@ export default function Expedicao() {
                               </div>
                             </td>
                             <td className="text-xs capitalize" style={{ color: 'var(--color-text-muted)' }}>
-                              {exp.turno === 'manha' ? 'Manhã' : exp.turno === 'tarde' ? 'Tarde' : 'Noite'}
+                              {exp.turno === 'manha' ? t('exp.morning') : exp.turno === 'tarde' ? t('exp.noon') : t('exp.night')}
                             </td>
                             <td className="font-mono text-sm">{exp.horario_planejado?.slice(0, 5)}</td>
                             <td
@@ -724,7 +727,7 @@ export default function Expedicao() {
                               {exp.horario_real?.slice(0, 5) || '—'}
                             </td>
                             <td className="font-mono">
-                              {(exp.status === 'concluido' ? exp.peso_expedido_kg || exp.peso_previsto_kg : exp.peso_previsto_kg || 0).toLocaleString('pt-BR')}
+                              {(exp.status === 'concluido' ? exp.peso_expedido_kg || exp.peso_previsto_kg : exp.peso_previsto_kg || 0).toLocaleString(locale)}
                             </td>
                             <td>
                               {exp.status !== 'concluido' ? (
@@ -737,7 +740,7 @@ export default function Expedicao() {
                                         cliente: exp.cliente,
                                         horario_planejado: exp.horario_planejado,
                                         peso_previsto_kg: exp.peso_previsto_kg,
-                                        origemLabel: 'Farol da Expedição — Doca',
+                                        origemLabel: `${t('exp.title')} — ${t('exp.dock')}`,
                                       })
                                     }
                                     className="text-xs px-3 py-1.5 rounded-lg font-bold transition-all hover:scale-105 shadow-md whitespace-nowrap"
@@ -749,7 +752,7 @@ export default function Expedicao() {
                                       color: 'white',
                                     }}
                                   >
-                                    ✅ CONCLUIR
+                                    ✅ {t('exp.completeBtn')}
                                   </button>
                                   <button
                                     type="button"
@@ -760,14 +763,14 @@ export default function Expedicao() {
                                       color: 'var(--color-elis-teal)',
                                       border: '1px solid rgba(0,155,152,0.3)',
                                     }}
-                                    title="QR Code App Motorista para esta carga"
+                                    title={t('exp.qrForLoad')}
                                   >
                                     📱
                                   </button>
                                 </div>
                               ) : (
                                 <span className="text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--color-status-ok)' }}>
-                                  ✓ Expedido
+                                  ✓ {t('exp.shipped')}
                                 </span>
                               )}
                             </td>
@@ -784,7 +787,7 @@ export default function Expedicao() {
           {/* Timeline Heatmap */}
           <div className="card-glass p-4 sm:p-6">
             <h3 className="text-sm font-semibold mb-4" style={{ color: 'var(--color-text-secondary)' }}>
-              🕐 Concentração de Janelas na Doca (06h às 21h)
+              {t('exp.timelineTitle')}
             </h3>
             <div className="grid grid-cols-8 sm:grid-cols-[repeat(16,minmax(0,1fr))] gap-1.5 items-end">
               {Array.from({ length: 16 }, (_, i) => i + 6).map(hour => {
@@ -855,9 +858,9 @@ export default function Expedicao() {
           <div className="kpi-modal-container" style={{ maxWidth: '600px' }} onClick={e => e.stopPropagation()}>
             <div className="kpi-modal-header">
               <div>
-                <h3>➕ Despachar Rota Avulsa Inteligente</h3>
+                <h3>➕ {t('exp.routeModalTitle')}</h3>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-                  Cálculo automático de veículo disponível e impacto real no Custo Oculto da planta
+                  {t('exp.routeModalSub')}
                 </p>
               </div>
               <button type="button" className="modal-close-btn" onClick={() => setIsModalRotaOpen(false)}>
@@ -869,7 +872,7 @@ export default function Expedicao() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                    Cliente / Contrato *
+                    {t('exp.contract')}
                   </label>
                   <select
                     className="w-full rounded-lg p-2.5 text-xs outline-none"
@@ -881,7 +884,7 @@ export default function Expedicao() {
                     value={rotaCliente}
                     onChange={e => setRotaCliente(e.target.value)}
                   >
-                    <option value="">Selecione o cliente...</option>
+                    <option value="">{t('exp.selectClient')}</option>
                     {clientesDisponiveisRota.map(c => (
                       <option key={c} value={c}>
                         {c}
@@ -892,7 +895,7 @@ export default function Expedicao() {
 
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                    Volume Complementar (kg)
+                    {t('exp.complementaryVolume')}
                   </label>
                   <input
                     type="number"
@@ -912,7 +915,7 @@ export default function Expedicao() {
 
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                    Janela de Saída (BRT)
+                    {t('exp.departureWindow')}
                   </label>
                   <input
                     type="time"
@@ -929,7 +932,7 @@ export default function Expedicao() {
 
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] font-bold uppercase tracking-wider mb-1" style={{ color: 'var(--color-text-muted)' }}>
-                    Motivo da Viagem Extra
+                    {t('exp.extraReason')}
                   </label>
                   <select
                     value={rotaMotivo}
@@ -941,9 +944,9 @@ export default function Expedicao() {
                       color: 'var(--color-text-primary)',
                     }}
                   >
-                    <option>Complemento Regra 94% (D-1)</option>
-                    <option>Urgência Cirúrgica Hospitalar</option>
-                    <option>Contingência da Rota Principal</option>
+                    <option value="Complemento Regra 94% (D-1)">{t('exp.reasonD1')}</option>
+                    <option value="Urgência Cirúrgica Hospitalar">{t('exp.reasonSurgical')}</option>
+                    <option value="Contingência da Rota Principal">{t('exp.reasonContingency')}</option>
                   </select>
                 </div>
               </div>
@@ -957,7 +960,7 @@ export default function Expedicao() {
                   }}
                 >
                   <p className="text-xs font-bold flex items-center gap-2" style={{ color: 'var(--color-elis-teal)' }}>
-                    🤖 Recomendação do Motor Logístico Datalytics
+                    🤖 {t('exp.logisticsRecommendation')}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div
@@ -965,7 +968,7 @@ export default function Expedicao() {
                       style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
                     >
                       <p className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--color-text-muted)' }}>
-                        Veículo Otimizado
+                        {t('exp.optimizedVehicle')}
                       </p>
                       <p className="text-xs font-bold mt-1" style={{ color: 'var(--color-text-primary)' }}>
                         🚛 {veiculoSugerido}
@@ -973,10 +976,10 @@ export default function Expedicao() {
                     </div>
                     <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/25">
                       <p className="text-[10px] uppercase tracking-wider text-red-400">
-                        Impacto Custo Oculto
+                        {t('exp.hiddenCostImpact')}
                       </p>
                       <p className="text-lg font-mono font-extrabold text-red-400 mt-0.5">
-                        + R$ {custoEstimadoRota.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                        + R$ {custoEstimadoRota.toLocaleString(locale, { minimumFractionDigits: 2 })}
                       </p>
                     </div>
                   </div>
@@ -993,7 +996,7 @@ export default function Expedicao() {
                     color: 'var(--color-text-secondary)',
                   }}
                 >
-                  Cancelar
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
@@ -1002,7 +1005,7 @@ export default function Expedicao() {
                   className="px-5 py-2 rounded-lg text-xs font-bold text-white shadow-lg transition-transform hover:scale-105 disabled:opacity-40"
                   style={{ background: 'var(--color-elis-teal)' }}
                 >
-                  {savingRota ? 'Programando...' : 'Confirmar & Programar na Doca'}
+                  {savingRota ? t('exp.programming') : t('exp.confirmSchedule')}
                 </button>
               </div>
             </div>
@@ -1026,12 +1029,14 @@ function FilterCard({
   color,
   className = '',
   onClick,
+  detailsLabel,
 }: {
   label: string
   value: number
   color?: string
   className?: string
   onClick: () => void
+  detailsLabel: string
 }) {
   return (
     <button type="button" onClick={onClick} className={`kpi-card text-left transition-all hover:scale-[1.02] ${className}`}>
@@ -1042,7 +1047,7 @@ function FilterCard({
         {value}
       </p>
       <span className="text-[10px] mt-1.5 block" style={{ color: 'var(--color-text-muted)', opacity: 0.65 }}>
-        Toque para detalhes
+        {detailsLabel}
       </span>
     </button>
   )

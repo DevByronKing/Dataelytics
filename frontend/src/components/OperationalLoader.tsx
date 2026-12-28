@@ -1,4 +1,5 @@
-import { useOperational } from '../contexts/OperationalContext'
+import { getTodayBRTISO, useOperational } from '../contexts/OperationalContext'
+import { useLanguage } from '../i18n/LanguageContext'
 import type { QualidadeDados } from '../hooks/useData'
 
 const GRID_COLS_MAP: Record<number, string> = {
@@ -11,15 +12,23 @@ const GRID_COLS_MAP: Record<number, string> = {
 export function OperationalSyncBanner({
   loading,
   refreshing,
-  moduleName,
 }: {
   loading?: boolean
   refreshing?: boolean
   moduleName?: string
 }) {
-  const { isCustomDate, dateDisplayLabel, resetToToday, selectedPlant } = useOperational()
+  const { isCustomDate, resetToToday, selectedPlant, selectedDate } = useOperational()
+  const { locale, t } = useLanguage()
 
-  if (!loading && !refreshing && !isCustomDate) return null
+  if (!loading && !isCustomDate) return null
+
+  const activeDate = selectedDate || getTodayBRTISO()
+  const dateLabel = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(`${activeDate}T12:00:00`))
 
   return (
     <div
@@ -38,9 +47,11 @@ export function OperationalSyncBanner({
             : 'var(--border-subtle)'
         }`,
       }}
+      aria-live="polite"
+      aria-busy={loading || refreshing}
     >
       <div className="flex items-center gap-2.5 min-w-0">
-        {loading || refreshing ? (
+        {loading ? (
           <span
             className="w-3.5 h-3.5 rounded-full border-2 border-t-transparent animate-spin shrink-0"
             style={{ borderColor: 'var(--color-elis-teal)', borderTopColor: 'transparent' }}
@@ -49,17 +60,9 @@ export function OperationalSyncBanner({
           <span className="text-sm shrink-0">📅</span>
         )}
         <span className="font-medium leading-snug" style={{ color: 'var(--color-text-primary)' }}>
-          {loading ? (
+          {loading ? t('sync.loading') : (
             <>
-              Carregando {moduleName || 'dados operacionais'} de <strong>{dateDisplayLabel}</strong> ({selectedPlant.name})...
-            </>
-          ) : refreshing ? (
-            <>
-              Atualizando dados • <strong>{dateDisplayLabel}</strong>
-            </>
-          ) : (
-            <>
-              Data ativa no sistema: <strong>{dateDisplayLabel}</strong> ({selectedPlant.name})
+              {t('sync.activeDate')}: <strong>{dateLabel}</strong> ({selectedPlant.name})
             </>
           )}
         </span>
@@ -75,7 +78,7 @@ export function OperationalSyncBanner({
             color: '#fff',
           }}
         >
-          Voltar para Hoje
+          {t('sync.resetToday')}
         </button>
       )}
     </div>
@@ -85,12 +88,12 @@ export function OperationalSyncBanner({
 export function OperationalErrorAlert({
   error,
   onRetry,
-  contextLabel,
 }: {
   error: string | null | undefined
   onRetry?: () => void
   contextLabel?: string
 }) {
+  const { t } = useLanguage()
   if (!error) return null
 
   return (
@@ -106,7 +109,7 @@ export function OperationalErrorAlert({
         <span className="text-lg shrink-0">⚠️</span>
         <div className="min-w-0">
           <p className="text-xs sm:text-sm font-bold text-red-400">
-            Erro ao carregar {contextLabel || 'dados da API'}
+            {t('error.operationalLoad')}
           </p>
           <p className="text-xs mt-0.5 break-words" style={{ color: 'var(--color-text-secondary)' }}>
             {error}
@@ -121,7 +124,7 @@ export function OperationalErrorAlert({
           className="px-3.5 py-2 rounded-lg text-xs font-bold text-white shrink-0"
           style={{ background: 'var(--color-status-danger)' }}
         >
-          Tentar novamente
+          {t('error.retry')}
         </button>
       )}
     </div>
@@ -133,14 +136,25 @@ export function OperationalDataQualityBanner({
 }: {
   qualidade: QualidadeDados | null | undefined
 }) {
+  const { t, locale } = useLanguage()
   if (!qualidade) return null
   const mockProd = qualidade.registros_mock_producao_ignorados || 0
   const mockExp = qualidade.registros_mock_expedicao_ignorados || 0
+  const simulatedProd = qualidade.registros_simulados_producao || 0
+  const simulatedExp = qualidade.registros_simulados_expedicao || 0
+  const hasSimulatedData = Boolean(qualidade.dados_simulados_api || simulatedProd || simulatedExp)
+  const demoMode = Boolean(qualidade.modo_demonstracao)
   const hasMockIgnored = mockProd > 0 || mockExp > 0
   const hasPartial = Boolean(qualidade.dados_parciais)
   const noEntry = !qualidade.tem_entrada_producao
+  const referenceDate = new Intl.DateTimeFormat(locale, {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${qualidade.data_referencia.slice(0, 10)}T12:00:00Z`))
 
-  if (!hasMockIgnored && !hasPartial && !noEntry) return null
+  if (!demoMode && !hasSimulatedData && !hasMockIgnored && !hasPartial && !noEntry) return null
 
   return (
     <div
@@ -155,22 +169,33 @@ export function OperationalDataQualityBanner({
       <span className="text-sm shrink-0 mt-0.5">ℹ️</span>
       <div className="space-y-0.5 min-w-0" style={{ color: 'var(--color-text-secondary)' }}>
         <p className="font-bold" style={{ color: 'var(--color-text-primary)' }}>
-          Transparência & Qualidade dos Dados ({qualidade.data_referencia})
+          {demoMode || hasSimulatedData ? t('quality.demoMode') : t('quality.title')} ({referenceDate})
         </p>
+        {demoMode && (
+          <p className="leading-snug font-semibold">
+            {t('quality.syntheticDisclosure')}
+          </p>
+        )}
+        {hasSimulatedData && (
+          <p className="leading-snug font-semibold">
+            {simulatedProd + simulatedExp} {t('quality.syntheticApi')}{' '}
+            {qualidade.include_mock ? t('quality.included') : t('quality.excluded')} {t('quality.ofIndicators')}; {t('quality.notReal')}
+          </p>
+        )}
         {hasMockIgnored && (
           <p className="leading-snug">
-            <strong>{mockProd}</strong> registro(s) de produção e <strong>{mockExp}</strong> de expedição com origem{' '}
-            <code className="font-mono">mock</code> foram isolados e não entram nos indicadores reais.
+            <strong>{mockProd}</strong> {t('quality.mockRecords')} <strong>{mockExp}</strong> {t('quality.mockExpeditions')}{' '}
+            <code className="font-mono">mock</code> {t('quality.isolated')}
           </p>
         )}
         {noEntry && (
           <p className="leading-snug">
-            Sem apontamentos de entrada em <code className="font-mono">producao_diaria</code> para este filtro — a eficiência oficial é exibida como <strong>Sem dados</strong>.
+            {t('quality.noInput')} <code className="font-mono">producao_diaria</code> {t('quality.efficiencyUnavailable')} <strong>{t('quality.noData')}</strong>.
           </p>
         )}
         {!noEntry && hasPartial && (
           <p className="leading-snug">
-            Dados parciais detectados para o período: confira os apontamentos de entrada e saída.
+            {t('quality.partial')}
           </p>
         )}
       </div>
@@ -186,6 +211,7 @@ export function OperationalSkeleton({
   label?: string
 }) {
   const { dateDisplayLabel, selectedPlant } = useOperational()
+  const { t } = useLanguage()
   const clamped = Math.min(5, Math.max(2, kpiCount))
   const lgGridClass = GRID_COLS_MAP[clamped] || 'lg:grid-cols-4'
 
@@ -203,7 +229,7 @@ export function OperationalSkeleton({
           style={{ borderColor: 'var(--color-elis-teal)', borderTopColor: 'transparent' }}
         />
         <span className="text-xs font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-          {label || `Carregando dados de ${dateDisplayLabel} • ${selectedPlant.name}...`}
+          {label || `${t('sync.loading')} ${dateDisplayLabel} • ${selectedPlant.name}`}
         </span>
       </div>
 

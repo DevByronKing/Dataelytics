@@ -7,15 +7,8 @@ export interface ElisPlant {
   isPilot?: boolean
 }
 
-/** Opções de escopo de planta (default: Consolidado para incluir registros 'CNN' e por unidade) */
-export const PLANT_SCOPES: ElisPlant[] = [
-  { id: 'todas', name: 'Consolidado (Todas)', uf: 'CNN', cluster: 'co_norte', dbValue: '' },
-  { id: 'cnn', name: 'Planta CNN (Padrão)', uf: 'CNN', cluster: 'co_norte', dbValue: 'CNN' },
-]
-
-/** Unidades reais da Regional CNN (Centro-Oeste, Norte e Nordeste) */
+/** Unidades disponíveis para seleção operacional. */
 export const CNN_PLANTS: ElisPlant[] = [
-  ...PLANT_SCOPES,
   // Eixo Norte & Centro-Oeste (7 unidades)
   { id: 'ananindeua', name: 'Ananindeua', uf: 'PA', cluster: 'co_norte', dbValue: 'CNN', isPilot: true },
   { id: 'anapolis', name: 'Anápolis', uf: 'GO', cluster: 'co_norte', dbValue: 'Anápolis' },

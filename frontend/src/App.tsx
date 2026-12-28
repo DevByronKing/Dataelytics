@@ -1,28 +1,39 @@
-import { useState, useEffect } from 'react'
+import { lazy, Suspense } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import Layout from './components/layout/Layout'
-import Home from './pages/Home'
-import Dashboard from './pages/Dashboard'
-import Expedicao from './pages/Expedicao'
-import Producao from './pages/Producao'
-import Historico from './pages/Historico'
-import TVMode from './pages/TVMode'
-import NPSAdmin from './pages/NPSAdmin'
-import IoT from './pages/IoT'
-import Logistica from './pages/Logistica'
-import Estoque from './pages/Estoque'
-import { AIPanel } from './components/AIPanel'
-import Motorista from './pages/Motorista'
-import Rastreabilidade from './pages/Rastreabilidade'
-import Usuarios from './pages/Usuarios'
-import Login from './pages/Login'
-import LoadingScreen from './components/LoadingScreen'
 import ProtectedRoute from './components/ProtectedRoute'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
-import { LanguageProvider } from './i18n/LanguageContext'
+import { LanguageProvider, useLanguage } from './i18n/LanguageContext'
 import { ToastProvider } from './contexts/ToastContext'
 import { OperationalProvider, useOperational } from './contexts/OperationalContext'
 import { OmnichannelProvider } from './components/NotificationPreviewModal'
+
+const Home = lazy(() => import('./pages/Home'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Expedicao = lazy(() => import('./pages/Expedicao'))
+const Producao = lazy(() => import('./pages/Producao'))
+const Historico = lazy(() => import('./pages/Historico'))
+const TVMode = lazy(() => import('./pages/TVMode'))
+const NPSAdmin = lazy(() => import('./pages/NPSAdmin'))
+const IoT = lazy(() => import('./pages/IoT'))
+const Logistica = lazy(() => import('./pages/Logistica'))
+const Estoque = lazy(() => import('./pages/Estoque'))
+const Motorista = lazy(() => import('./pages/Motorista'))
+const Rastreabilidade = lazy(() => import('./pages/Rastreabilidade'))
+const Usuarios = lazy(() => import('./pages/Usuarios'))
+const Login = lazy(() => import('./pages/Login'))
+const AIPanel = lazy(() =>
+  import('./components/AIPanel').then(({ AIPanel: panel }) => ({ default: panel }))
+)
+
+function RouteFallback() {
+  const { t } = useLanguage()
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-label={t('common.loading')}>
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#009B98] border-t-transparent" />
+    </div>
+  )
+}
 
 function AppContent() {
   const location = useLocation()
@@ -30,7 +41,7 @@ function AppContent() {
   const isLogin = location.pathname === '/login'
   const isMotorista = location.pathname === '/motorista'
   const { isAuthenticated, user } = useAuth()
-  const { selectedDate, selectedPlantFilter } = useOperational()
+  const { selectedDate, selectedPlant, selectedPlantFilter } = useOperational()
 
   // Show AIPanel for gestores and expedidores (not on TV/Login/Motorista)
   const showAI =
@@ -42,6 +53,7 @@ function AppContent() {
 
   return (
     <>
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         {/* Public routes */}
         <Route path="/login" element={<Login />} />
@@ -113,49 +125,25 @@ function AppContent() {
           } />
         </Route>
       </Routes>
+      </Suspense>
       
       {/* AI Panel — only for gestores/expedidores, synced with active date/plant */}
-      {showAI && <AIPanel date={selectedDate} planta={selectedPlantFilter} />}
+      {showAI && (
+        <Suspense fallback={null}>
+          <AIPanel date={selectedDate} planta={selectedPlantFilter} plantaLabel={selectedPlant.name} />
+        </Suspense>
+      )}
     </>
   )
 }
 
 export default function App() {
-  const [loading, setLoading] = useState(() => {
-    if (typeof window === 'undefined') return true
-    return window.location.pathname !== '/motorista'
-  })
-  const [fade, setFade] = useState(false)
-
-  useEffect(() => {
-    if (!loading) return
-    const timer1 = setTimeout(() => {
-      setFade(true)
-    }, 2800)
-
-    const timer2 = setTimeout(() => {
-      setLoading(false)
-    }, 3300)
-
-    return () => {
-      clearTimeout(timer1)
-      clearTimeout(timer2)
-    }
-  }, [loading])
-
   return (
     <LanguageProvider>
       <AuthProvider>
         <ToastProvider>
           <OperationalProvider>
             <OmnichannelProvider>
-              {loading && (
-                <div
-                  className={`fixed inset-0 z-[9999] transition-opacity duration-500 pointer-events-none ${fade ? 'opacity-0' : 'opacity-100'}`}
-                >
-                  <LoadingScreen />
-                </div>
-              )}
               <AppContent />
             </OmnichannelProvider>
           </OperationalProvider>

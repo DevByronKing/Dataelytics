@@ -56,11 +56,14 @@ export interface ProducaoCliente {
   cliente: string
   peso_previsto: number
   peso_expedido: number
+  entrada_real: number
+  saida_real: number
   coletado_d1_kg?: number
   indice_d1_pct?: number
-  eficiencia: number
+  eficiencia: number | null
+  eficiencia_disponivel: boolean
   status: string
-  horario_planejado: string
+  horario_planejado: string | null
   horario_real: string | null
 }
 
@@ -93,6 +96,10 @@ export interface QualidadeDados {
   data_referencia: string
   planta_filtro: string
   include_mock: boolean
+  modo_demonstracao?: boolean
+  dados_simulados_api?: boolean
+  registros_simulados_producao?: number
+  registros_simulados_expedicao?: number
   tem_dados_producao: boolean
   tem_entrada_producao: boolean
   tem_saida_producao: boolean
@@ -125,6 +132,17 @@ const EMPTY_EXP_STATS: ExpedicaoStats = {
   otd_entregas_pct: null,
 }
 
+type ExpedicaoCacheEntry = { expedicoes: Expedicao[]; stats: ExpedicaoStats; updatedAt: number }
+const expedicaoCache = new Map<string, ExpedicaoCacheEntry>()
+
+function saveCache<T>(cache: Map<string, T>, key: string, value: T) {
+  if (!cache.has(key) && cache.size >= 24) {
+    const oldest = cache.keys().next()
+    if (!oldest.done) cache.delete(oldest.value)
+  }
+  cache.set(key, value)
+}
+
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
 }
@@ -132,9 +150,11 @@ function isAbortError(err: unknown): boolean {
 /* ─── Expedição Hook ─── */
 export function useExpedicao(date?: string, planta?: string) {
   const targetKey = `${date || '__hoje__'}::${planta || '__todas__'}`
-  const [expedicoesRaw, setExpedicoesRaw] = useState<Expedicao[]>([])
-  const [statsRaw, setStatsRaw] = useState<ExpedicaoStats>(EMPTY_EXP_STATS)
-  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const cached = expedicaoCache.get(targetKey)
+  const [expedicoesRaw, setExpedicoesRaw] = useState<Expedicao[]>(() => cached?.expedicoes ?? [])
+  const [statsRaw, setStatsRaw] = useState<ExpedicaoStats>(() => cached?.stats ?? EMPTY_EXP_STATS)
+  const [updatedAtRaw, setUpdatedAtRaw] = useState<number | null>(() => cached?.updatedAt ?? null)
+  const [loadedKey, setLoadedKey] = useState<string | null>(() => cached ? targetKey : null)
   const [refreshing, setRefreshing] = useState(false)
   const [errorRaw, setErrorRaw] = useState<string | null>(null)
   const guardRef = useRef(createRequestGuard())
@@ -149,14 +169,23 @@ export function useExpedicao(date?: string, planta?: string) {
         { signal: token.signal }
       )
       if (!token.isLatest()) return
-      setExpedicoesRaw(res.data.expedicoes || [])
-      setStatsRaw(res.data.stats || EMPTY_EXP_STATS)
+      const next = {
+        expedicoes: res.data.expedicoes || [],
+        stats: res.data.stats || EMPTY_EXP_STATS,
+        updatedAt: Date.now(),
+      }
+      saveCache(expedicaoCache, targetKey, next)
+      setExpedicoesRaw(next.expedicoes)
+      setStatsRaw(next.stats)
+      setUpdatedAtRaw(next.updatedAt)
       setErrorRaw(null)
       setLoadedKey(targetKey)
     } catch (e) {
       if (isAbortError(e) || !token.isLatest()) return
-      setExpedicoesRaw([])
-      setStatsRaw(EMPTY_EXP_STATS)
+      const fallback = expedicaoCache.get(targetKey)
+      setExpedicoesRaw(fallback?.expedicoes ?? [])
+      setStatsRaw(fallback?.stats ?? EMPTY_EXP_STATS)
+      setUpdatedAtRaw(fallback?.updatedAt ?? null)
       setErrorRaw(e instanceof Error ? e.message : String(e))
       setLoadedKey(targetKey)
     } finally {
@@ -169,20 +198,30 @@ export function useExpedicao(date?: string, planta?: string) {
   useEffect(() => {
     const guard = guardRef.current
     fetchData()
-    const interval = setInterval(fetchData, 30000)
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchData()
+    }, 30000)
+    const onVisibilityChange = () => {
+      if (!document.hidden) fetchData()
+    }
     window.addEventListener('data-refresh', fetchData)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       guard.abort()
       clearInterval(interval)
       window.removeEventListener('data-refresh', fetchData)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [fetchData])
 
   // Synchronous date/plant-transition guard: never show stale data from another filter
-  const loading = loadedKey !== targetKey
-  const expedicoes = loading ? [] : expedicoesRaw
-  const stats = loading ? EMPTY_EXP_STATS : statsRaw
-  const error = loading ? null : errorRaw
+  const cachedCurrent = loadedKey === targetKey ? undefined : expedicaoCache.get(targetKey)
+  const loading = loadedKey !== targetKey && !cachedCurrent
+  const expedicoes = loadedKey === targetKey ? expedicoesRaw : cachedCurrent?.expedicoes ?? []
+  const stats = loadedKey === targetKey ? statsRaw : cachedCurrent?.stats ?? EMPTY_EXP_STATS
+  const updatedAt =
+    loadedKey === targetKey ? updatedAtRaw : cachedCurrent?.updatedAt ?? null
+  const error = loadedKey === targetKey ? errorRaw : null
 
   const concluir = async (id: string, peso?: number) => {
     const res = await apiFetch<{ success: boolean; already_concluded?: boolean; data: Expedicao }>(
@@ -245,6 +284,7 @@ export function useExpedicao(date?: string, planta?: string) {
     stats,
     loading,
     refreshing: !loading && refreshing,
+    updatedAt,
     error,
     refetch: fetchData,
     concluir,
@@ -283,15 +323,27 @@ const EMPTY_PROD_RESUMO: ProducaoResumo = {
   status: 'sem_dados',
 }
 
+type ProducaoCacheEntry = {
+  resumo: ProducaoResumo
+  porCliente: ProducaoCliente[]
+  tendencia7d: Tendencia7dItem[]
+  custoOculto: CustoOcultoResumo
+  qualidadeDados: QualidadeDados | null
+  updatedAt: number
+}
+const producaoCache = new Map<string, ProducaoCacheEntry>()
+
 /* ─── Produção / Indicadores Canônicos Hook ─── */
 export function useProducao(date?: string, planta?: string) {
   const targetKey = `${date || '__hoje__'}::${planta || '__todas__'}`
-  const [resumoRaw, setResumoRaw] = useState<ProducaoResumo>(EMPTY_PROD_RESUMO)
-  const [porClienteRaw, setPorClienteRaw] = useState<ProducaoCliente[]>([])
-  const [tendencia7dRaw, setTendencia7dRaw] = useState<Tendencia7dItem[]>([])
-  const [custoOcultoRaw, setCustoOcultoRaw] = useState<CustoOcultoResumo>(DEFAULT_CUSTO_OCULTO)
-  const [qualidadeRaw, setQualidadeRaw] = useState<QualidadeDados | null>(null)
-  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const cached = producaoCache.get(targetKey)
+  const [resumoRaw, setResumoRaw] = useState<ProducaoResumo>(() => cached?.resumo ?? EMPTY_PROD_RESUMO)
+  const [porClienteRaw, setPorClienteRaw] = useState<ProducaoCliente[]>(() => cached?.porCliente ?? [])
+  const [tendencia7dRaw, setTendencia7dRaw] = useState<Tendencia7dItem[]>(() => cached?.tendencia7d ?? [])
+  const [custoOcultoRaw, setCustoOcultoRaw] = useState<CustoOcultoResumo>(() => cached?.custoOculto ?? DEFAULT_CUSTO_OCULTO)
+  const [qualidadeRaw, setQualidadeRaw] = useState<QualidadeDados | null>(() => cached?.qualidadeDados ?? null)
+  const [updatedAtRaw, setUpdatedAtRaw] = useState<number | null>(() => cached?.updatedAt ?? null)
+  const [loadedKey, setLoadedKey] = useState<string | null>(() => cached ? targetKey : null)
   const [refreshing, setRefreshing] = useState(false)
   const [errorRaw, setErrorRaw] = useState<string | null>(null)
   const guardRef = useRef(createRequestGuard())
@@ -311,20 +363,32 @@ export function useProducao(date?: string, planta?: string) {
         }
       }>(`/indicadores/resumo${qs}`, { signal: token.signal })
       if (!token.isLatest()) return
-      setResumoRaw(res.data.resumo || EMPTY_PROD_RESUMO)
-      setPorClienteRaw(res.data.por_cliente || [])
-      setTendencia7dRaw(res.data.tendencia_7d || [])
-      setCustoOcultoRaw(res.data.custo_oculto || DEFAULT_CUSTO_OCULTO)
-      setQualidadeRaw(res.data.qualidade_dados || null)
+      const next: ProducaoCacheEntry = {
+        resumo: res.data.resumo || EMPTY_PROD_RESUMO,
+        porCliente: res.data.por_cliente || [],
+        tendencia7d: res.data.tendencia_7d || [],
+        custoOculto: res.data.custo_oculto || DEFAULT_CUSTO_OCULTO,
+        qualidadeDados: res.data.qualidade_dados || null,
+        updatedAt: Date.now(),
+      }
+      saveCache(producaoCache, targetKey, next)
+      setResumoRaw(next.resumo)
+      setPorClienteRaw(next.porCliente)
+      setTendencia7dRaw(next.tendencia7d)
+      setCustoOcultoRaw(next.custoOculto)
+      setQualidadeRaw(next.qualidadeDados)
+      setUpdatedAtRaw(next.updatedAt)
       setErrorRaw(null)
       setLoadedKey(targetKey)
     } catch (e) {
       if (isAbortError(e) || !token.isLatest()) return
-      setResumoRaw(EMPTY_PROD_RESUMO)
-      setPorClienteRaw([])
-      setTendencia7dRaw([])
-      setCustoOcultoRaw(DEFAULT_CUSTO_OCULTO)
-      setQualidadeRaw(null)
+      const fallback = producaoCache.get(targetKey)
+      setResumoRaw(fallback?.resumo ?? EMPTY_PROD_RESUMO)
+      setPorClienteRaw(fallback?.porCliente ?? [])
+      setTendencia7dRaw(fallback?.tendencia7d ?? [])
+      setCustoOcultoRaw(fallback?.custoOculto ?? DEFAULT_CUSTO_OCULTO)
+      setQualidadeRaw(fallback?.qualidadeDados ?? null)
+      setUpdatedAtRaw(fallback?.updatedAt ?? null)
       setErrorRaw(e instanceof Error ? e.message : String(e))
       setLoadedKey(targetKey)
     } finally {
@@ -337,22 +401,33 @@ export function useProducao(date?: string, planta?: string) {
   useEffect(() => {
     const guard = guardRef.current
     fetchData()
-    const interval = setInterval(fetchData, 30000)
+    const interval = setInterval(() => {
+      if (!document.hidden) fetchData()
+    }, 30000)
+    const onVisibilityChange = () => {
+      if (!document.hidden) fetchData()
+    }
     window.addEventListener('data-refresh', fetchData)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       guard.abort()
       clearInterval(interval)
       window.removeEventListener('data-refresh', fetchData)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [fetchData])
 
-  const loading = loadedKey !== targetKey
-  const resumo = loading ? EMPTY_PROD_RESUMO : resumoRaw
-  const porCliente = loading ? [] : porClienteRaw
-  const tendencia7d = loading ? [] : tendencia7dRaw
-  const custoOculto = loading ? DEFAULT_CUSTO_OCULTO : custoOcultoRaw
-  const qualidadeDados = loading ? null : qualidadeRaw
-  const error = loading ? null : errorRaw
+  const cachedCurrent = loadedKey === targetKey ? undefined : producaoCache.get(targetKey)
+  const loading = loadedKey !== targetKey && !cachedCurrent
+  const resumo = loadedKey === targetKey ? resumoRaw : cachedCurrent?.resumo ?? EMPTY_PROD_RESUMO
+  const porCliente = loadedKey === targetKey ? porClienteRaw : cachedCurrent?.porCliente ?? []
+  const tendencia7d = loadedKey === targetKey ? tendencia7dRaw : cachedCurrent?.tendencia7d ?? []
+  const custoOculto = loadedKey === targetKey ? custoOcultoRaw : cachedCurrent?.custoOculto ?? DEFAULT_CUSTO_OCULTO
+  const qualidadeDados =
+    loadedKey === targetKey ? qualidadeRaw : cachedCurrent?.qualidadeDados ?? null
+  const updatedAt =
+    loadedKey === targetKey ? updatedAtRaw : cachedCurrent?.updatedAt ?? null
+  const error = loadedKey === targetKey ? errorRaw : null
 
   return {
     resumo,
@@ -360,6 +435,7 @@ export function useProducao(date?: string, planta?: string) {
     tendencia7d,
     custoOculto,
     qualidadeDados,
+    updatedAt,
     loading,
     refreshing: !loading && refreshing,
     error,
@@ -394,12 +470,17 @@ export function useAlertas() {
   }, [])
 
   useEffect(() => {
-    fetchData()
-    const interval = setInterval(fetchData, 15000)
-    window.addEventListener('alerts-updated', fetchData)
+    const refreshVisible = () => {
+      if (!document.hidden) fetchData()
+    }
+    refreshVisible()
+    const interval = setInterval(refreshVisible, 15000)
+    window.addEventListener('alerts-updated', refreshVisible)
+    document.addEventListener('visibilitychange', refreshVisible)
     return () => {
       clearInterval(interval)
-      window.removeEventListener('alerts-updated', fetchData)
+      window.removeEventListener('alerts-updated', refreshVisible)
+      document.removeEventListener('visibilitychange', refreshVisible)
     }
   }, [fetchData])
 
@@ -475,12 +556,17 @@ export function useEstoque() {
   }, [])
 
   useEffect(() => {
-    fetchData()
-    const interval = setInterval(fetchData, 30000)
-    window.addEventListener('data-refresh', fetchData)
+    const refreshVisible = () => {
+      if (!document.hidden) fetchData()
+    }
+    refreshVisible()
+    const interval = setInterval(refreshVisible, 30000)
+    window.addEventListener('data-refresh', refreshVisible)
+    document.addEventListener('visibilitychange', refreshVisible)
     return () => {
       clearInterval(interval)
-      window.removeEventListener('data-refresh', fetchData)
+      window.removeEventListener('data-refresh', refreshVisible)
+      document.removeEventListener('visibilitychange', refreshVisible)
     }
   }, [fetchData])
 

@@ -358,40 +358,90 @@ def compute_operational_snapshot(
         else None
     )
 
-    # 4. Per-client breakdown (one entry per real expedition load — avoids multi-row inflation)
+    # 4. Per-client breakdown from actual production input/output records.
     d1_por_cliente: dict[str, float] = {}
     for e_ontem in exp_d1_real:
-        c_nome = str(e_ontem.get("cliente") or "")
+        c_nome = str(e_ontem.get("cliente") or "").strip().casefold()
         peso_ontem = _safe_float(e_ontem.get("peso_previsto_kg"))
         if e_ontem.get("status") != "concluido":
             d1_por_cliente[c_nome] = d1_por_cliente.get(c_nome, 0.0) + peso_ontem * 1.14
         else:
             d1_por_cliente[c_nome] = d1_por_cliente.get(c_nome, 0.0) + peso_ontem
 
-    por_cliente: list[dict[str, Any]] = []
-    for exp in expedicoes:
-        c_nome = str(exp.get("cliente") or "")
-        peso_prev = _safe_float(exp.get("peso_previsto_kg"))
-        peso_exp = _safe_float(exp.get("peso_expedido_kg")) if exp.get("status") == "concluido" else 0.0
-        ef_cliente = (
-            round(peso_exp / peso_prev * 100.0, 1)
-            if peso_prev > 0
-            else (100.0 if peso_exp > 0 else 0.0)
+    plant_total_labels = {"geral", "geral planta", "planta", "total planta"}
+    production_by_client: dict[str, dict[str, Any]] = {}
+    for row in registros_hoje:
+        client_name = str(row.get("cliente") or "").strip()
+        client_key = client_name.casefold()
+        if not client_key or client_key in plant_total_labels:
+            continue
+        client = production_by_client.setdefault(
+            client_key,
+            {"cliente": client_name, "entrada_real": 0.0, "saida_real": 0.0},
         )
-        coletado_d1 = round(d1_por_cliente.get(c_nome, peso_prev), 1)
-        indice_d1_pct = round((peso_prev / coletado_d1 * 100.0), 1) if coletado_d1 > 0 else 100.0
+        field = "entrada_real" if row.get("tipo") == "entrada" else "saida_real"
+        client[field] += _safe_float(row.get("peso_kg"))
+
+    expeditions_by_client: dict[str, list[dict[str, Any]]] = {}
+    for expedition in expedicoes:
+        client_key = str(expedition.get("cliente") or "").strip().casefold()
+        if client_key:
+            expeditions_by_client.setdefault(client_key, []).append(expedition)
+
+    por_cliente: list[dict[str, Any]] = []
+    status_priority = {"atrasado": 0, "proximo": 1, "no_prazo": 2, "pendente": 3, "concluido": 4}
+    client_keys = set(production_by_client) | set(expeditions_by_client)
+    for client_key in sorted(client_keys):
+        client_expeditions = expeditions_by_client.get(client_key, [])
+        production = production_by_client.get(client_key)
+        if production is None:
+            production = {
+                "cliente": client_expeditions[0]["cliente"],
+                "entrada_real": 0.0,
+                "saida_real": 0.0,
+            }
+        client_name = production["cliente"]
+        entrada_cliente = round(production["entrada_real"], 2)
+        saida_cliente = round(production["saida_real"], 2)
+        has_client_efficiency = entrada_cliente > 0
+        eficiencia_cliente = round(saida_cliente / entrada_cliente * 100.0, 1) if has_client_efficiency else None
+        peso_previsto = round(
+            sum(_safe_float(exp.get("peso_previsto_kg")) for exp in client_expeditions),
+            2,
+        )
+        status_values = [str(exp.get("status") or "pendente") for exp in client_expeditions]
+        status_cliente = (
+            min(status_values, key=lambda value: status_priority.get(value, 99))
+            if status_values
+            else "sem_expedicao"
+        )
+        horarios_planejados = [
+            str(exp.get("horario_planejado") or "")
+            for exp in client_expeditions
+            if exp.get("horario_planejado")
+        ]
+        horarios_reais = [
+            str(exp.get("horario_real") or "")
+            for exp in client_expeditions
+            if exp.get("horario_real")
+        ]
+        coletado_d1 = round(d1_por_cliente.get(client_key, peso_previsto), 1)
+        indice_d1_pct = round((peso_previsto / coletado_d1 * 100.0), 1) if coletado_d1 > 0 else 100.0
         por_cliente.append(
             {
-                "id": exp.get("id"),
-                "cliente": c_nome,
-                "peso_previsto": peso_prev,
-                "peso_expedido": peso_exp,
+                "id": client_expeditions[0].get("id") if client_expeditions else f"cliente:{client_key}",
+                "cliente": client_name,
+                "entrada_real": entrada_cliente,
+                "saida_real": saida_cliente,
+                "eficiencia_disponivel": has_client_efficiency,
+                "peso_previsto": peso_previsto,
+                "peso_expedido": saida_cliente,
                 "coletado_d1_kg": coletado_d1,
                 "indice_d1_pct": indice_d1_pct,
-                "eficiencia": ef_cliente,
-                "status": exp.get("status"),
-                "horario_planejado": exp.get("horario_planejado"),
-                "horario_real": exp.get("horario_real"),
+                "eficiencia": eficiencia_cliente,
+                "status": status_cliente,
+                "horario_planejado": min(horarios_planejados) if horarios_planejados else None,
+                "horario_real": max(horarios_reais) if horarios_reais else None,
             }
         )
 
@@ -485,11 +535,23 @@ def compute_operational_snapshot(
     tem_expedicoes = len(expedicoes) > 0
     dados_parciais = (tem_expedicoes and not tem_entrada) or (tem_saida and not tem_entrada) or (tem_entrada and not tem_saida and exp_stats["concluidos"] > 0)
 
+    mock_production_rows = [row for row in prod_hoje_raw if is_mock_producao_row(row)]
+    mock_expedition_rows = [row for row in exp_hoje_raw if is_mock_expedicao_row(row)]
+    registros_simulados_producao = len(mock_production_rows)
+    registros_simulados_expedicao = len(mock_expedition_rows)
+    modo_demonstracao = os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true"
+    registros_mock_producao_ignorados = registros_simulados_producao if not effective_include_mock else 0
+    registros_mock_expedicao_ignorados = registros_simulados_expedicao if not effective_include_mock else 0
+
     avisos: list[str] = []
-    if mock_prod_hoje or exp_hoje_mock:
+    if modo_demonstracao:
+        avisos.append("Modo demonstração ativo: a API está autorizada a gerar dados sintéticos.")
+    if registros_simulados_producao or registros_simulados_expedicao:
+        estado_mock = "incluídos" if effective_include_mock else "excluídos"
         avisos.append(
-            f"Registros demonstrativos (mock) excluídos dos KPIs reais: "
-            f"{len(mock_prod_hoje)} em produção e {len(exp_hoje_mock)} em expedição."
+            f"Modo demonstração: {registros_simulados_producao} registro(s) de produção e "
+            f"{registros_simulados_expedicao} de expedição simulados {estado_mock}; "
+            "não representam medições reais da planta."
         )
     if not tem_entrada:
         avisos.append(
@@ -507,25 +569,21 @@ def compute_operational_snapshot(
             f"{dias_sem_dados_7d} de 7 dia(s) na janela recente não possuem apontamento real de entrada."
         )
 
-    registros_simulados_producao = sum(1 for r in registros_hoje if is_mock_producao_row(r))
-    if effective_include_mock and registros_simulados_producao > 0:
-        avisos.append(
-            f"{registros_simulados_producao} apontamento(s) simulado(s) pela API FastAPI incluído(s) nos indicadores."
-        )
-
     qualidade_dados = {
         "data_referencia": today_str,
         "planta_filtro": planta_norm or "TODAS",
         "include_mock": effective_include_mock,
-        "dados_simulados_api": registros_simulados_producao > 0,
+        "modo_demonstracao": modo_demonstracao,
+        "dados_simulados_api": bool(registros_simulados_producao or registros_simulados_expedicao),
         "registros_simulados_producao": registros_simulados_producao,
+        "registros_simulados_expedicao": registros_simulados_expedicao,
         "tem_dados_producao": tem_dados_producao,
         "tem_entrada_producao": tem_entrada,
         "tem_saida_producao": tem_saida,
         "tem_expedicoes": tem_expedicoes,
         "dados_parciais": dados_parciais,
-        "registros_mock_producao_ignorados": len(mock_prod_hoje),
-        "registros_mock_expedicao_ignorados": len(exp_hoje_mock),
+        "registros_mock_producao_ignorados": registros_mock_producao_ignorados,
+        "registros_mock_expedicao_ignorados": registros_mock_expedicao_ignorados,
         "peso_entrada_mock_ignorado_kg": peso_entrada_mock_ignorado,
         "peso_saida_mock_ignorado_kg": peso_saida_mock_ignorado,
         "rfid_fonte_configurada": False,

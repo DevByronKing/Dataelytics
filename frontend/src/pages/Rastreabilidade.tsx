@@ -110,7 +110,7 @@ export default function Rastreabilidade() {
         </div>
 
         <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
-          <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
+          <DatePicker value={selectedDate} onChange={setSelectedDate} />
 
           {/* Toggle de Visão */}
           <div className="flex flex-1 sm:flex-initial rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-subtle)' }}>

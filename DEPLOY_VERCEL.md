@@ -24,11 +24,29 @@ Antes de clicar em **Deploy**, abra a seção **"Environment Variables"** no pai
 
 | Nome da Variável | Valor Exemplo / Origem |
 | :--- | :--- |
-| `SUPABASE_URL` | `https://vzsknnbacsgdiiqwocxq.supabase.co` |
-| `SUPABASE_ANON_KEY` | *(Sua chave anon do Supabase)* |
-| `SUPABASE_SERVICE_ROLE_KEY` | *(Sua chave service_role do Supabase)* |
-| `GEMINI_API_KEY` | `AQ.Ab8RN6...` *(Sua chave de IA Gemini)* |
-| `JWT_SECRET` | `datalytics-elis-secret-2026-cnn-team` *(Opcional, possui valor padrão)* |
+| `SUPABASE_URL` | URL do seu projeto Supabase |
+| `SUPABASE_ANON_KEY` | Chave anon do Supabase, se necessária |
+| `SUPABASE_SERVICE_ROLE_KEY` | Chave privada do backend; nunca a exponha no frontend |
+| `GEMINI_API_KEY` | Chave de IA Gemini, armazenada como segredo |
+| `JWT_SECRET` | Segredo aleatório forte e exclusivo para este ambiente |
+| `CRON_SECRET` | Segredo aleatório de pelo menos 16 caracteres alfanuméricos |
+| `WHATSAPP_PHONE` | Telefone do destinatário com DDD e código do país |
+| `WHATSAPP_APIKEY` | Chave do CallMeBot associada ao telefone acima |
+
+### 2.1 Aplicar migrations do Supabase
+No projeto Supabase apontado por `SUPABASE_URL`, execute no **SQL Editor** os arquivos necessários de `supabase/migrations/`. A migration `20261228_create_estoque_tables.sql` cria as tabelas de estoque e policies de leitura; alterações devem passar pelo backend autenticado, usando `SUPABASE_SERVICE_ROLE_KEY`. Sem as tabelas, endpoints de indicadores e IA podem falhar com `PGRST205`.
+
+### 2.2 Alertas de fim de turno
+O `vercel.json` agenda `GET /api/expedicao/alerta-fim-turno` diariamente às **21:00 UTC (18:00 BRT)**. O endpoint exige `Authorization: Bearer <CRON_SECRET>`, considera as expedições do dia ainda não concluídas, envia um alerta por planta via WhatsApp e grava a auditoria em `alertas_log`. A chave `CRON_SECRET` deve ser configurada no ambiente **Production** da Vercel antes do deploy.
+
+Se o WhatsApp não estiver configurado ou a entrega falhar, o endpoint retorna erro HTTP em vez de registrar o alerta como entregue. Confira os logs do Cron em **Vercel → Observability → Schedules → Cron Jobs**. A Vercel não repete automaticamente uma execução que falha; corrija a configuração e invoque novamente com o segredo configurado.
+
+`WHATSAPP_LOCAL_BRIDGE_URL` continua opcional para instalações que já usam a ponte local. Não coloque valores secretos neste arquivo ou no repositório.
+
+### 2.3 Fonte de dados e modo de demonstração
+O fluxo não consulta nem integra com o banco do COALA. A demonstração usa dados sintéticos gerados pela aplicação; deixe `ENABLE_DEMO_SEED=false` e `INCLUDE_SIMULATED_DATA=false` no ambiente de produção quando operar exclusivamente com dados reais. Configure uma fonte autorizada independente para alimentar as tabelas próprias antes de usar os indicadores como métricas operacionais.
+
+O fluxograma do fluxo de dados e alertas está em [`CNN TEAM/Fluxograma_Dataelytics.drawio`](CNN%20TEAM/Fluxograma_Dataelytics.drawio).
 
 ---
 

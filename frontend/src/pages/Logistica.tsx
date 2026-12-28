@@ -119,7 +119,7 @@ export default function Logistica() {
         </div>
 
         <div className="w-full lg:w-auto flex flex-wrap items-center gap-2">
-          <DatePicker value={selectedDate} onChange={setSelectedDate} placeholder="Hoje" />
+          <DatePicker value={selectedDate} onChange={setSelectedDate} />
 
           <button
             type="button"

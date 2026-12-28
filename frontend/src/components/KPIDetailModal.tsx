@@ -404,17 +404,22 @@ function EficienciaContent({
       </div>
 
       <h4 style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginBottom: '0.5rem' }}>
-        📦 Eficiência por Carga Real
+        📦 Eficiência Real por Cliente (Saída ÷ Entrada)
       </h4>
 
       {porCliente.length > 0 && (
         <>
           <div className="sm:hidden space-y-2.5">
             {porCliente.map((c, idx) => {
+              const ef = c.eficiencia ?? 0
+              const hasClientEf = c.eficiencia_disponivel && c.eficiencia !== null
+              const clientScale = Math.max(100, Math.ceil(ef / 10) * 10)
               const barColor =
-                c.eficiencia >= 94
+                !hasClientEf
+                  ? 'var(--color-text-muted)'
+                  : ef >= 94
                   ? 'var(--color-status-ok)'
-                  : c.eficiencia > 0
+                  : ef > 0
                   ? 'var(--color-status-warning)'
                   : 'var(--color-text-muted)'
               return (
@@ -425,12 +430,26 @@ function EficienciaContent({
                 >
                   <div className="flex justify-between items-center gap-2">
                     <span className="text-xs font-bold" style={{ color: 'var(--color-text-primary)' }}>{c.cliente}</span>
-                    <span className="text-xs font-mono font-bold" style={{ color: barColor }}>{c.eficiencia.toFixed(1)}%</span>
+                    <span className="text-xs font-mono font-bold" style={{ color: barColor }}>
+                      {hasClientEf ? `${ef.toFixed(1)}%` : 'Sem entrada'}
+                    </span>
                   </div>
                   <div className="flex justify-between text-[11px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                    <span>Prev: {c.peso_previsto.toLocaleString('pt-BR')} kg</span>
-                    <span>Exp: {c.peso_expedido.toLocaleString('pt-BR')} kg</span>
+                    <span>Entrada: {c.entrada_real.toLocaleString('pt-BR')} kg</span>
+                    <span>Saída: {c.saida_real.toLocaleString('pt-BR')} kg</span>
                   </div>
+                  {hasClientEf && (
+                    <div className="progress-track" style={{ height: '8px' }}>
+                      <div
+                        className={`progress-fill ${ef >= 94 ? 'meta-ok' : ''}`}
+                        style={{ width: `${Math.min(100, (ef / clientScale) * 100)}%`, height: '100%', borderRadius: '6px' }}
+                        role="progressbar"
+                        aria-valuemin={0}
+                        aria-valuemax={clientScale}
+                        aria-valuenow={ef}
+                      />
+                    </div>
+                  )}
                 </div>
               )
             })}
@@ -441,34 +460,41 @@ function EficienciaContent({
               <thead>
                 <tr>
                   <th>Cliente</th>
-                  <th>Previsto (kg)</th>
-                  <th>Expedido (kg)</th>
+                  <th>Entrada Real (kg)</th>
+                  <th>Saída Real (kg)</th>
                   <th>Eficiência</th>
                 </tr>
               </thead>
               <tbody>
                 {porCliente.map((c, idx) => {
+                  const ef = c.eficiencia ?? 0
+                  const hasClientEf = c.eficiencia_disponivel && c.eficiencia !== null
+                  const clientScale = Math.max(100, Math.ceil(ef / 10) * 10)
                   const barColor =
-                    c.eficiencia >= 94
+                    !hasClientEf
+                      ? 'var(--color-text-muted)'
+                      : ef >= 94
                       ? 'var(--color-status-ok)'
-                      : c.eficiencia > 0
+                      : ef > 0
                       ? 'var(--color-status-warning)'
                       : 'var(--color-surface-4)'
                   return (
                     <tr key={c.id || idx}>
                       <td style={{ color: 'var(--color-text-primary)', fontWeight: 500 }}>{c.cliente}</td>
-                      <td style={{ fontFamily: 'var(--font-mono)' }}>{c.peso_previsto.toLocaleString('pt-BR')}</td>
-                      <td style={{ fontFamily: 'var(--font-mono)' }}>{c.peso_expedido.toLocaleString('pt-BR')}</td>
+                      <td style={{ fontFamily: 'var(--font-mono)' }}>{c.entrada_real.toLocaleString('pt-BR')}</td>
+                      <td style={{ fontFamily: 'var(--font-mono)' }}>{c.saida_real.toLocaleString('pt-BR')}</td>
                       <td className="whitespace-nowrap">
                         <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, color: barColor }}>
-                          {c.eficiencia.toFixed(1)}%
+                          {hasClientEf ? `${ef.toFixed(1)}%` : 'Sem entrada'}
                         </span>
-                        <div className="modal-eff-bar">
-                          <div
-                            className="modal-eff-bar-fill"
-                            style={{ width: `${Math.min(100, c.eficiencia)}%`, background: barColor }}
-                          />
-                        </div>
+                        {hasClientEf && (
+                          <div className="modal-eff-bar" role="progressbar" aria-valuemin={0} aria-valuemax={clientScale} aria-valuenow={ef}>
+                            <div
+                              className="modal-eff-bar-fill"
+                              style={{ width: `${Math.min(100, (ef / clientScale) * 100)}%`, background: barColor }}
+                            />
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )

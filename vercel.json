@@ -8,6 +8,12 @@
       "excludeFiles": "{frontend/**,backend/**,supabase/**,.git/**,**/*.md,**/*.sql}"
     }
   },
+  "crons": [
+    {
+      "path": "/api/expedicao/alerta-fim-turno",
+      "schedule": "0 21 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

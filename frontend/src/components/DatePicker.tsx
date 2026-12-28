@@ -1,16 +1,11 @@
 import { useState, useRef, useEffect } from 'react'
+import { getTodayBRTISO } from '../contexts/OperationalContext'
+import { useLanguage } from '../i18n/LanguageContext'
 
 interface DatePickerProps {
   value: string          // "YYYY-MM-DD" or ""
   onChange: (date: string) => void
-  placeholder?: string
 }
-
-const MONTH_NAMES = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
-]
-const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
 function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month + 1, 0).getDate()
@@ -31,14 +26,15 @@ function parseDateISO(str: string): { year: number; month: number; day: number }
   return { year: parseInt(parts[0]), month: parseInt(parts[1]) - 1, day: parseInt(parts[2]) }
 }
 
-export default function DatePicker({ value, onChange, placeholder = 'Selecionar data' }: DatePickerProps) {
+export default function DatePicker({ value, onChange }: DatePickerProps) {
+  const { locale, t } = useLanguage()
   const [isOpen, setIsOpen] = useState(false)
-  const today = new Date()
-  const todayStr = formatDateISO(today.getFullYear(), today.getMonth(), today.getDate())
+  const todayStr = getTodayBRTISO()
+  const today = parseDateISO(todayStr)
 
   const parsed = parseDateISO(value)
-  const [viewYear, setViewYear] = useState(parsed?.year ?? today.getFullYear())
-  const [viewMonth, setViewMonth] = useState(parsed?.month ?? today.getMonth())
+  const [viewYear, setViewYear] = useState(parsed?.year ?? today?.year ?? new Date().getFullYear())
+  const [viewMonth, setViewMonth] = useState(parsed?.month ?? today?.month ?? new Date().getMonth())
 
   const containerRef = useRef<HTMLDivElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
@@ -80,7 +76,14 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
   }, [isOpen])
 
   const daysInMonth = getDaysInMonth(viewYear, viewMonth)
-  const firstDay = getFirstDayOfWeek(viewYear, viewMonth)
+  const weekStartsMonday = locale !== 'en-US'
+  const firstDay = (getFirstDayOfWeek(viewYear, viewMonth) - (weekStartsMonday ? 1 : 0) + 7) % 7
+  const weekdayLabels = Array.from({ length: 7 }, (_, index) =>
+    new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(2024, 0, (weekStartsMonday ? 8 : 7) + index)))
+  )
+  const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long' })
+    .format(new Date(viewYear, viewMonth, 1))
 
   const prevMonth = () => {
     if (viewMonth === 0) {
@@ -107,8 +110,11 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
 
   const goToToday = () => {
     onChange(todayStr)
-    setViewYear(today.getFullYear())
-    setViewMonth(today.getMonth())
+    const today = parseDateISO(todayStr)
+    if (today) {
+      setViewYear(today.year)
+      setViewMonth(today.month)
+    }
     setIsOpen(false)
   }
 
@@ -121,7 +127,12 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
     ? (() => {
         const p = parseDateISO(value)
         if (!p) return value
-        return `${String(p.day).padStart(2, '0')}/${String(p.month + 1).padStart(2, '0')}/${p.year}`
+        return new Intl.DateTimeFormat(locale, {
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(new Date(Date.UTC(p.year, p.month, p.day)))
       })()
     : ''
 
@@ -130,7 +141,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
       {/* Trigger Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all hover:scale-[1.02]"
+        className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
         style={{
           background: 'var(--color-surface-2)',
           border: `1px solid ${isOpen ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
@@ -138,6 +149,8 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
           boxShadow: isOpen ? '0 0 12px rgba(0, 155, 152, 0.2)' : 'none',
         }}
         type="button"
+        aria-expanded={isOpen}
+        aria-label={displayText || t('common.today')}
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.7 }}>
           <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
@@ -145,12 +158,13 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
           <line x1="8" y1="2" x2="8" y2="6" />
           <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
-        {displayText || placeholder}
+        {displayText || t('common.today')}
         {value && (
           <span
             onClick={(e) => { e.stopPropagation(); clearDate() }}
             className="ml-1 hover:text-red-400 transition-colors cursor-pointer"
-            title="Limpar data"
+            title={t('date.clear')}
+            aria-label={t('date.clear')}
           >
             ✕
           </span>
@@ -173,8 +187,8 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
                 }
               : { top: '84px', bottom: 'auto' }),
             background: 'var(--color-surface-1)',
-            border: '1px solid rgba(30, 111, 184, 0.22)',
-            boxShadow: '0 20px 60px rgba(16, 42, 90, 0.28)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: '0 18px 45px rgba(0, 0, 0, 0.24)',
             width: 'min(300px, calc(100vw - 24px))',
             animation: 'fadeIn 0.15s ease-out',
           }}
@@ -183,7 +197,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
           <div
             className="flex items-center justify-between px-4 py-3"
             style={{
-              background: 'linear-gradient(135deg, rgba(0, 155, 152, 0.1), rgba(0, 45, 114, 0.1))',
+              background: 'var(--color-surface-2)',
               borderBottom: '1px solid var(--border-subtle)',
             }}
           >
@@ -201,7 +215,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
               className="text-sm font-bold tracking-wide"
               style={{ color: 'var(--color-text-primary)' }}
             >
-              {MONTH_NAMES[viewMonth]} {viewYear}
+              {monthLabel} {viewYear}
             </span>
             <button
               onClick={nextMonth}
@@ -217,9 +231,9 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
 
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 px-3 pt-3 pb-1">
-            {WEEKDAY_LABELS.map((d) => (
+            {weekdayLabels.map((d, index) => (
               <div
-                key={d}
+                key={`${d}-${index}`}
                 className="text-center text-[10px] font-bold uppercase tracking-widest py-1"
                 style={{ color: 'var(--color-text-muted)' }}
               >
@@ -245,7 +259,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
                 <button
                   key={day}
                   onClick={() => selectDay(day)}
-                  className="h-9 w-full rounded-lg text-sm font-medium transition-all hover:scale-110"
+                  className="h-9 w-full rounded-lg text-sm font-medium transition-colors hover:bg-white/5"
                   style={{
                     background: isSelected
                       ? 'var(--color-elis-teal)'
@@ -284,7 +298,7 @@ export default function DatePicker({ value, onChange, placeholder = 'Selecionar 
               }}
               type="button"
             >
-              📅 Hoje
+              📅 {t('common.today')}
             </button>
             <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
               {todayStr.split('-').reverse().join('/')}

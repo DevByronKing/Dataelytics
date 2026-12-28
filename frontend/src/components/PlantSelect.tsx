@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CNN_PLANTS, PLANT_SCOPES } from '../data/plants'
+import { CNN_PLANTS } from '../data/plants'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useOperational } from '../contexts/OperationalContext'
 import { Icons } from './Icons'
@@ -37,38 +37,29 @@ export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean
 
   const labels = {
     pt: {
-      scopes: 'Escopo Global',
-      scopeNames: { todas: 'Consolidado (Todas)', cnn: 'Planta CNN (Padrão)' },
       co: 'Norte & Centro-Oeste',
       ne: 'Nordeste',
       pilot: 'Piloto',
-      unit: 'Unidade Regional CNN',
+      unit: 'Unidade operacional',
     },
     en: {
-      scopes: 'Global Scope',
-      scopeNames: { todas: 'Consolidated (All Plants)', cnn: 'CNN Plant (Default)' },
       co: 'North & Midwest',
       ne: 'Northeast',
       pilot: 'Pilot',
-      unit: 'CNN Regional Plant',
+      unit: 'Operational unit',
     },
     fr: {
-      scopes: 'Périmètre Global',
-      scopeNames: { todas: 'Consolidé (Toutes)', cnn: 'Usine CNN (Défaut)' },
       co: 'Nord & Centre-Ouest',
       ne: 'Nord-Est',
       pilot: 'Pilote',
-      unit: 'Usine Régionale CNN',
+      unit: 'Unité opérationnelle',
     },
   }[lang]
 
-  const scopeIds = new Set(PLANT_SCOPES.map(s => s.id))
-  const regionalPlants = CNN_PLANTS.filter(p => !scopeIds.has(p.id))
-  const coPlants = regionalPlants.filter(p => p.cluster === 'co_norte')
-  const nePlants = regionalPlants.filter(p => p.cluster === 'nordeste')
-
-  const displayName = (p: { id: string; name: string }) =>
-    p.id === 'todas' || p.id === 'cnn' ? labels.scopeNames[p.id] : p.name
+  const coPlants = CNN_PLANTS.filter(p => p.cluster === 'co_norte')
+  const nePlants = CNN_PLANTS.filter(p => p.cluster === 'nordeste')
+  const plantCount = CNN_PLANTS.length
+  const displayName = (p: { name: string }) => p.name
 
   return (
     <div ref={ref} className={`relative ${fullWidth ? 'w-full' : ''}`}>
@@ -103,26 +94,9 @@ export default function PlantSelect({ fullWidth = false }: { fullWidth?: boolean
         >
           <div className="px-3.5 py-2.5 text-[11px] font-bold text-white flex items-center justify-between" style={{ background: 'var(--brand-gradient-h)' }}>
             <span>{labels.unit}</span>
-            <span className="opacity-85 font-mono">{regionalPlants.length}</span>
+            <span className="opacity-85 font-mono">{plantCount}</span>
           </div>
           <div className="max-h-72 overflow-y-auto p-1.5 space-y-2">
-            <div>
-              <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{labels.scopes}</p>
-              {PLANT_SCOPES.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => select(p.id)}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors ${
-                    p.id === current.id ? 'bg-sky-50 text-[#1E6FB8] font-bold' : 'text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <span className="truncate">{displayName(p)}</span>
-                  {p.id === current.id && <span className="text-[#1E6FB8] font-extrabold">✓</span>}
-                </button>
-              ))}
-            </div>
-
             <div className="border-t border-slate-100 pt-1.5">
               <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">{labels.co} ({coPlants.length})</p>
               {coPlants.map(p => (
