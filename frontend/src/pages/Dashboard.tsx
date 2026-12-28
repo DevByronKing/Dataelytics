@@ -8,7 +8,6 @@ import { HelpIcon } from '../components/HelpIcon'
 import DatePicker from '../components/DatePicker'
 import KPIDetailModal from '../components/KPIDetailModal'
 import type { ModalVariant } from '../components/KPIDetailModal'
-import IngestionModal from '../components/IngestionModal'
 import {
   OperationalDataQualityBanner,
   OperationalErrorAlert,
@@ -26,7 +25,6 @@ function isAbortError(err: unknown): boolean {
 export default function Dashboard() {
   const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
   const [escopoROI, setEscopoROI] = useState<'planta' | 'regional'>('planta')
-  const [showIngestion, setShowIngestion] = useState(false)
   const {
     expedicoes,
     stats,
@@ -173,19 +171,6 @@ export default function Dashboard() {
               🌎 Regional (15x est.)
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => setShowIngestion(true)}
-            className="px-3 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center justify-center gap-1.5 whitespace-nowrap"
-            style={{
-              background: 'var(--color-surface-2)',
-              color: 'var(--color-elis-teal)',
-              border: '1px solid rgba(0, 155, 152, 0.3)',
-            }}
-          >
-            🔄 Ingestão / Excel
-          </button>
 
           <button
             type="button"
@@ -652,8 +637,6 @@ export default function Dashboard() {
           porCliente={porCliente}
         />
       )}
-
-      {showIngestion && <IngestionModal onClose={() => setShowIngestion(false)} />}
     </div>
   )
 }

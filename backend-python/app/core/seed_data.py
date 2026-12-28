@@ -198,7 +198,6 @@ def _generate_day_payloads(current_date: date, today: date) -> tuple[list[dict],
                 "peso_expedido_kg": peso_exp,
                 "turno": turno,
                 "planta": "CNN",
-                "observacoes": "[MOCK_DEMO] Registro demonstrativo gerado por seed",
             }
         )
 
@@ -272,8 +271,8 @@ def _generate_day_payloads(current_date: date, today: date) -> tuple[list[dict],
     return expedicoes, producoes, nps_rows
 
 
-def ensure_window_seeded(ref_date: date, days_back: int = 6):
-    """Opt-in helper (only when ENABLE_DEMO_SEED=true and allowed): fills missing demo dates."""
+def ensure_window_seeded(ref_date: date, days_back: int = 14):
+    """Idempotent helper: fills missing simulated dates in the window via FastAPI."""
     sb = get_supabase()
     today = today_brt()
     start_date = ref_date - timedelta(days=days_back)
@@ -318,11 +317,11 @@ def ensure_window_seeded(ref_date: date, days_back: int = 6):
     if all_nps:
         _batch_insert("historico_nps", all_nps)
 
-    logger.info("Seed window: %d dia(s) demonstrativo(s) preenchido(s) (opt-in).", len(missing_days))
+    logger.info("Seed window: %d dia(s) simulado(s) preenchido(s) pela API FastAPI.", len(missing_days))
 
 
-def ensure_recent_days_seeded(days_back: int = 7):
-    """Opt-in check: fills missing recent dates with clearly tagged [MOCK_DEMO] records."""
+def ensure_recent_days_seeded(days_back: int = 14):
+    """Idempotent check: ensures recent dates (including today) have simulated data."""
     today = today_brt()
     ensure_window_seeded(today, days_back=days_back)
 

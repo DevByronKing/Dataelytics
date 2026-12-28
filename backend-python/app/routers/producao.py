@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.metrics_engine import (
     compute_operational_snapshot,
+    default_include_mock,
     is_mock_producao_row,
     normalize_planta,
     normalize_target_date,
@@ -22,7 +23,7 @@ router = APIRouter()
 def compute_production_metrics(
     target_date: str | None = None,
     planta: str | None = None,
-    include_mock: bool = False,
+    include_mock: bool | None = None,
 ) -> dict:
     """Wrapper canônico para manter compatibilidade com todos os consumidores."""
     snap = compute_operational_snapshot(
@@ -43,18 +44,31 @@ def compute_production_metrics(
 
 
 @router.get("/hoje")
-async def get_producao_hoje(target_date: str | None = None, planta: str | None = None):
-    """Resumo completo de produção a partir do motor canônico (sem seed automático ou mock)."""
-    data = compute_production_metrics(target_date=target_date, planta=planta, include_mock=False)
+async def get_producao_hoje(
+    target_date: str | None = None,
+    planta: str | None = None,
+    include_mock: bool | None = None,
+):
+    """Resumo completo de produção a partir do motor canônico."""
+    data = compute_production_metrics(
+        target_date=target_date,
+        planta=planta,
+        include_mock=include_mock,
+    )
     return {"success": True, "data": data}
 
 
 @router.get("/historico")
-async def get_historico(target_date: str | None = None, planta: str | None = None):
-    """Histórico de 30 dias corridos até target_date (BRT), excluindo registros mock."""
+async def get_historico(
+    target_date: str | None = None,
+    planta: str | None = None,
+    include_mock: bool | None = None,
+):
+    """Histórico de 30 dias corridos até target_date (BRT)."""
     sb = get_supabase()
     dt_ref, today_str = normalize_target_date(target_date)
     planta_norm = normalize_planta(planta)
+    effective_include_mock = default_include_mock() if include_mock is None else include_mock
     window_30d = [(dt_ref - timedelta(days=29 - i)).isoformat() for i in range(30)]
     thirty_ago = window_30d[0]
 
@@ -69,7 +83,11 @@ async def get_historico(target_date: str | None = None, planta: str | None = Non
         prod_q = prod_q.eq("planta", planta_norm)
     prod_rows = prod_q.execute().data or []
 
-    real_rows = [r for r in prod_rows if not is_mock_producao_row(r)]
+    real_rows = (
+        prod_rows
+        if effective_include_mock
+        else [r for r in prod_rows if not is_mock_producao_row(r)]
+    )
     mock_ignored = len(prod_rows) - len(real_rows)
 
     by_day: dict[str, dict[str, float]] = {

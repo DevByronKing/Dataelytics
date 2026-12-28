@@ -17,16 +17,36 @@ Rules:
 """
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 from typing import Any
 
 from app.core.status_engine import calcular_status
 from app.core.supabase_client import get_supabase
-from app.core.timezone import today_brt
+from app.core.timezone import today_brt, today_iso
 
 DIAS_SEMANA_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 META_EFICIENCIA_PCT = 94.0
 PESO_MEDIO_PECA_KG_ESTIMADO = 0.45
+
+
+def default_include_mock() -> bool:
+    """Include FastAPI-simulated rows by default (override via INCLUDE_SIMULATED_DATA=false)."""
+    return os.getenv("INCLUDE_SIMULATED_DATA", "true").lower() == "true"
+
+
+def _ensure_seeded_if_empty(today_str: str, planta_norm: str | None) -> bool:
+    """Cold-start fallback (Vercel serverless): populate recent 14 days when today is empty."""
+    if os.getenv("ENABLE_DEMO_SEED", "true").lower() != "true":
+        return False
+    if today_str != today_iso() or planta_norm not in (None, "CNN"):
+        return False
+    try:
+        from app.core.seed_data import ensure_recent_days_seeded
+        ensure_recent_days_seeded(days_back=14)
+        return True
+    except Exception:
+        return False
 
 
 def normalize_target_date(target_date: str | None) -> tuple[date, str]:
@@ -104,14 +124,15 @@ def _safe_float(val: Any) -> float:
 def evaluate_expedicoes(
     raw_rows: list[dict[str, Any]],
     date_str: str,
-    include_mock: bool = False,
+    include_mock: bool | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     """Apply canonical status engine and compute exact expedition/SLA/OTD stats.
 
     Returns:
         (evaluated_rows, stats, transitions_to_persist, ignored_mock_rows)
     """
-    real_rows, mock_rows = _split_mock_expedicao(raw_rows, include_mock=include_mock)
+    effective_include_mock = default_include_mock() if include_mock is None else include_mock
+    real_rows, mock_rows = _split_mock_expedicao(raw_rows, include_mock=effective_include_mock)
     evaluated: list[dict[str, Any]] = []
     transitions: list[dict[str, Any]] = []
 
@@ -212,50 +233,62 @@ def enrich_expedicoes_with_d1(
 def compute_operational_snapshot(
     target_date: str | None = None,
     planta: str | None = None,
-    include_mock: bool = False,
+    include_mock: bool | None = None,
 ) -> dict[str, Any]:
     """Compute the single canonical operational snapshot for (target_date, planta)."""
     sb = get_supabase()
     dt_ref, today_str = normalize_target_date(target_date)
     planta_norm = normalize_planta(planta)
+    effective_include_mock = default_include_mock() if include_mock is None else include_mock
 
     dt_d1 = (dt_ref - timedelta(days=1)).isoformat()
     dt_7d_start = (dt_ref - timedelta(days=6)).isoformat()
     dt_30d_start = (dt_ref - timedelta(days=29)).isoformat()
     window_7d = [(dt_ref - timedelta(days=6 - i)).isoformat() for i in range(7)]
 
-    # 1. Read expeditions & production for 7-day window (non-destructive, zero auto-seed)
-    exp_7d_q = (
-        sb.table("expedicao_diaria")
-        .select("*")
-        .gte("data", dt_7d_start)
-        .lte("data", today_str)
-        .order("horario_planejado")
-        .limit(5000)
-    )
-    exp_7d_raw = _apply_planta_filter(exp_7d_q, planta_norm).execute().data or []
+    # 1. Read expeditions & production for 7-day window (with cold-start auto-seed fallback if enabled)
+    def _read_window():
+        exp_7d_q = (
+            sb.table("expedicao_diaria")
+            .select("*")
+            .gte("data", dt_7d_start)
+            .lte("data", today_str)
+            .order("horario_planejado")
+            .limit(5000)
+        )
+        e_rows = _apply_planta_filter(exp_7d_q, planta_norm).execute().data or []
 
-    prod_7d_q = (
-        sb.table("producao_diaria")
-        .select("*")
-        .gte("data", dt_7d_start)
-        .lte("data", today_str)
-        .limit(5000)
-    )
-    prod_7d_raw = _apply_planta_filter(prod_7d_q, planta_norm).execute().data or []
+        prod_7d_q = (
+            sb.table("producao_diaria")
+            .select("*")
+            .gte("data", dt_7d_start)
+            .lte("data", today_str)
+            .limit(5000)
+        )
+        p_rows = _apply_planta_filter(prod_7d_q, planta_norm).execute().data or []
+        return e_rows, p_rows
+
+    exp_7d_raw, prod_7d_raw = _read_window()
 
     exp_hoje_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == today_str]
-    exp_d1_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == dt_d1]
     prod_hoje_raw = [p for p in prod_7d_raw if str(p.get("data") or "")[:10] == today_str]
 
+    if not exp_hoje_raw and not prod_hoje_raw:
+        if _ensure_seeded_if_empty(today_str, planta_norm):
+            exp_7d_raw, prod_7d_raw = _read_window()
+            exp_hoje_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == today_str]
+            prod_hoje_raw = [p for p in prod_7d_raw if str(p.get("data") or "")[:10] == today_str]
+
+    exp_d1_raw = [e for e in exp_7d_raw if str(e.get("data") or "")[:10] == dt_d1]
+
     expedicoes, exp_stats, _transitions, exp_hoje_mock = evaluate_expedicoes(
-        exp_hoje_raw, today_str, include_mock=include_mock
+        exp_hoje_raw, today_str, include_mock=effective_include_mock
     )
-    exp_d1_real, _exp_d1_mock = _split_mock_expedicao(exp_d1_raw, include_mock=include_mock)
+    exp_d1_real, _exp_d1_mock = _split_mock_expedicao(exp_d1_raw, include_mock=effective_include_mock)
     expedicoes = enrich_expedicoes_with_d1(expedicoes, exp_d1_real)
 
-    real_prod_7d, _mock_prod_7d = _split_mock_producao(prod_7d_raw, include_mock=include_mock)
-    real_prod_hoje, mock_prod_hoje = _split_mock_producao(prod_hoje_raw, include_mock=include_mock)
+    real_prod_7d, _mock_prod_7d = _split_mock_producao(prod_7d_raw, include_mock=effective_include_mock)
+    real_prod_hoje, mock_prod_hoje = _split_mock_producao(prod_hoje_raw, include_mock=effective_include_mock)
 
     prod_by_7d: dict[str, list[dict[str, Any]]] = {d: [] for d in window_7d}
     for r in real_prod_7d:
@@ -379,7 +412,7 @@ def compute_operational_snapshot(
         .limit(5000)
     )
     exp_30d_raw = _apply_planta_filter(exp_30d_q, planta_norm).execute().data or []
-    exp_30d_real, _exp_30d_mock = _split_mock_expedicao(exp_30d_raw, include_mock=include_mock)
+    exp_30d_real, _exp_30d_mock = _split_mock_expedicao(exp_30d_raw, include_mock=effective_include_mock)
 
     atrasos_30d = sum(1 for e in exp_30d_real if e.get("status") == "atrasado")
     rotas_avulsas_30d = sum(
@@ -442,10 +475,18 @@ def compute_operational_snapshot(
             f"{dias_sem_dados_7d} de 7 dia(s) na janela recente não possuem apontamento real de entrada."
         )
 
+    registros_simulados_producao = sum(1 for r in registros_hoje if is_mock_producao_row(r))
+    if effective_include_mock and registros_simulados_producao > 0:
+        avisos.append(
+            f"{registros_simulados_producao} apontamento(s) simulado(s) pela API FastAPI incluído(s) nos indicadores."
+        )
+
     qualidade_dados = {
         "data_referencia": today_str,
         "planta_filtro": planta_norm or "TODAS",
-        "include_mock": include_mock,
+        "include_mock": effective_include_mock,
+        "dados_simulados_api": registros_simulados_producao > 0,
+        "registros_simulados_producao": registros_simulados_producao,
         "tem_dados_producao": tem_dados_producao,
         "tem_entrada_producao": tem_entrada,
         "tem_saida_producao": tem_saida,
@@ -462,13 +503,18 @@ def compute_operational_snapshot(
         "avisos": avisos,
     }
 
+    origem_texto = (
+        "incluindo dados simulados pela API FastAPI"
+        if effective_include_mock
+        else "usando apenas registros reais (origem != 'mock')"
+    )
     definicoes_oficiais = {
-        "eficiencia_planta": "(saida_total / entrada_total) * 100 usando apenas registros reais (origem != 'mock') de producao_diaria",
-        "andamento_doca": "(cargas_concluidas / total_cargas) * 100 sobre expedicao_diaria real",
-        "sla_dia": "((total_cargas - violacoes_sla) / total_cargas) * 100 sobre expedicao_diaria real",
-        "otd_entregas": "(concluidos_no_prazo / concluidos) * 100 sobre expedicao_diaria real",
-        "custo_oculto": "Estimativa paramétrica baseada em atrasos e rotas avulsas reais dos últimos 30 dias",
-        "debito_d1": "Saldo não expedido de D-1 em producao_diaria real (peças estimadas com 0,45 kg/peça)",
+        "eficiencia_planta": f"(saida_total / entrada_total) * 100 em producao_diaria ({origem_texto})",
+        "andamento_doca": "(cargas_concluidas / total_cargas) * 100 sobre expedicao_diaria",
+        "sla_dia": "((total_cargas - violacoes_sla) / total_cargas) * 100 sobre expedicao_diaria",
+        "otd_entregas": "(concluidos_no_prazo / concluidos) * 100 sobre expedicao_diaria",
+        "custo_oculto": "Estimativa paramétrica baseada em atrasos e rotas avulsas dos últimos 30 dias",
+        "debito_d1": "Saldo não expedido de D-1 em producao_diaria (peças estimadas com 0,45 kg/peça)",
     }
 
     status_geral = (
@@ -481,7 +527,7 @@ def compute_operational_snapshot(
         "filtros": {
             "data": today_str,
             "planta": planta_norm or "TODAS",
-            "include_mock": include_mock,
+            "include_mock": effective_include_mock,
         },
         "resumo": {
             "entrada_total": entrada_total,

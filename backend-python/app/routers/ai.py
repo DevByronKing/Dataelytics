@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query
 
 from app.core.metrics_engine import (
     compute_operational_snapshot,
+    default_include_mock,
     is_mock_expedicao_row,
     normalize_planta,
     normalize_target_date,
@@ -80,10 +81,11 @@ def _build_context(target_date: str | None = None, planta: str | None = None) ->
     planta_norm = normalize_planta(planta)
     yesterday = (dt_ref - timedelta(days=1)).isoformat()
 
+    effective_include_mock = default_include_mock()
     snapshot = compute_operational_snapshot(
         target_date=today,
         planta=planta_norm,
-        include_mock=False,
+        include_mock=effective_include_mock,
     )
     resumo = snapshot["resumo"]
     stats = snapshot["expedicao_stats"]
@@ -113,7 +115,7 @@ def _build_context(target_date: str | None = None, planta: str | None = None) ->
             f"{gap_cli} kg pendentes, status: {w['status']})"
         )
 
-    # Ranking real de atrasos (30 dias até target_date, mesma planta, exclui mock)
+    # Ranking de atrasos (30 dias até target_date, mesma planta)
     thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
     rank_q = (
         sb.table("expedicao_diaria")
@@ -125,7 +127,8 @@ def _build_context(target_date: str | None = None, planta: str | None = None) ->
     )
     if planta_norm:
         rank_q = rank_q.eq("planta", planta_norm)
-    rank_rows = [r for r in (rank_q.execute().data or []) if not is_mock_expedicao_row(r)]
+    rank_raw = rank_q.execute().data or []
+    rank_rows = rank_raw if effective_include_mock else [r for r in rank_raw if not is_mock_expedicao_row(r)]
     ranking: dict[str, int] = {}
     for r in rank_rows:
         ranking[r["cliente"]] = ranking.get(r["cliente"], 0) + 1
@@ -220,6 +223,10 @@ def _quality_note(ctx: dict) -> str:
             f"Registros demonstrativos (`mock`) excluídos dos KPIs reais: "
             f"{q['registros_mock_producao_ignorados']} em produção e "
             f"{q['registros_mock_expedicao_ignorados']} em expedição."
+        )
+    elif q.get("include_mock") and q.get("dados_simulados_api"):
+        notes.append(
+            "Parte dos apontamentos do dia provém da alimentação simulada pela API FastAPI."
         )
     if q["dados_parciais"]:
         notes.append("Dados parciais identificados para o período (verifique entradas e saídas).")

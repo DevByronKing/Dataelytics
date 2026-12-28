@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import { CNN_PLANTS, type ElisPlant } from '../data/plants'
 
 const DATE_STORAGE_KEY = 'elis_operational_date'
-const PLANT_STORAGE_KEY = 'datalytics_active_plant'
+const PLANT_STORAGE_KEY = 'datalytics_active_plant_v2'
 
 export function getTodayBRTISO(): string {
   try {

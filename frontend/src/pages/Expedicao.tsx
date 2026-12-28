@@ -5,7 +5,6 @@ import FilterBar, { FilterConfig } from '../components/FilterBar'
 import KPIDetailModal from '../components/KPIDetailModal'
 import type { ModalVariant } from '../components/KPIDetailModal'
 import ClientModal from '../components/ClientModal'
-import IngestionModal from '../components/IngestionModal'
 import ConfirmConcluirModal, { type ConfirmConcluirTarget } from '../components/ConfirmConcluirModal'
 import QRCodeModal from '../components/QRCodeModal'
 import {
@@ -53,7 +52,6 @@ export default function Expedicao() {
   const { resumo, porCliente, qualidadeDados } = useProducao(selectedDate, selectedPlantFilter)
   const [activeModal, setActiveModal] = useState<ModalVariant | null>(null)
   const [selectedClientForModal, setSelectedClientForModal] = useState<string | null>(null)
-  const [showIngestion, setShowIngestion] = useState(false)
   const [openD1PopoverId, setOpenD1PopoverId] = useState<string | null>(null)
   const [confirmTarget, setConfirmTarget] = useState<ConfirmConcluirTarget | null>(null)
   const [qrModalExpId, setQrModalExpId] = useState<string | null>(null)
@@ -218,19 +216,6 @@ export default function Expedicao() {
             }}
           >
             📱 QR Motorista
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowIngestion(true)}
-            className="justify-center px-3 py-2 rounded-lg text-xs font-bold transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap"
-            style={{
-              background: 'var(--color-surface-2)',
-              color: 'var(--color-elis-teal)',
-              border: '1px solid rgba(0, 155, 152, 0.25)',
-            }}
-          >
-            📥 COALA / Excel
           </button>
 
           <button
@@ -1031,8 +1016,6 @@ export default function Expedicao() {
           onClose={() => setSelectedClientForModal(null)}
         />
       )}
-
-      {showIngestion && <IngestionModal onClose={() => setShowIngestion(false)} />}
     </div>
   )
 }

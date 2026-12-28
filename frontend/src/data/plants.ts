@@ -17,7 +17,7 @@ export const PLANT_SCOPES: ElisPlant[] = [
 export const CNN_PLANTS: ElisPlant[] = [
   ...PLANT_SCOPES,
   // Eixo Norte & Centro-Oeste (7 unidades)
-  { id: 'ananindeua', name: 'Ananindeua', uf: 'PA', cluster: 'co_norte', dbValue: 'Ananindeua', isPilot: true },
+  { id: 'ananindeua', name: 'Ananindeua', uf: 'PA', cluster: 'co_norte', dbValue: 'CNN', isPilot: true },
   { id: 'anapolis', name: 'Anápolis', uf: 'GO', cluster: 'co_norte', dbValue: 'Anápolis' },
   { id: 'brasilia-1', name: 'Brasília 1', uf: 'DF', cluster: 'co_norte', dbValue: 'Brasília 1' },
   { id: 'brasilia-2', name: 'Brasília 2 - Acqua Flash', uf: 'DF', cluster: 'co_norte', dbValue: 'Brasília 2 - Acqua Flash' },
