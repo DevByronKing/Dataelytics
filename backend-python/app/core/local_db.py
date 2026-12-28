@@ -136,6 +136,8 @@ class _LocalTableQuery:
         self._filters: list[tuple[str, str, Any]] = []
         self._orders: list[tuple[str, bool]] = []
         self._limit_n: int | None = None
+        self._range_start: int | None = None
+        self._range_end: int | None = None
 
     def select(self, cols: str = "*", count: str | None = None) -> "_LocalTableQuery":
         self._op = "select"
@@ -193,6 +195,11 @@ class _LocalTableQuery:
         self._limit_n = n
         return self
 
+    def range(self, start: int, end: int) -> "_LocalTableQuery":
+        self._range_start = max(0, int(start))
+        self._range_end = max(self._range_start, int(end))
+        return self
+
     def _matches(self, row: dict[str, Any]) -> bool:
         for op, col, val in self._filters:
             rv = row.get(col)
@@ -238,7 +245,9 @@ class _LocalTableQuery:
         for col, desc in reversed(self._orders):
             matched.sort(key=lambda r, c=col: (r.get(c) is None, r.get(c) or ""), reverse=desc)
 
-        if self._limit_n is not None:
+        if self._range_start is not None and self._range_end is not None:
+            matched = matched[self._range_start : self._range_end + 1]
+        elif self._limit_n is not None:
             matched = matched[: self._limit_n]
 
         if "expedicao_diaria(" in self._select_cols and matched:

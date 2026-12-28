@@ -338,6 +338,96 @@ class TestFastAPIAutoSimulation(unittest.TestCase):
             except OSError:
                 pass
 
+    def test_postgrest_1000_row_cap_does_not_truncate_active_day_or_duplicate_seed(self):
+        """Even with PostgREST capping every response at 1,000 rows, pagination must return the active day and avoid duplicate seeds."""
+        from app.core.local_db import _LocalTableQuery
+        from app.core.seed_data import ensure_window_seeded
+
+        env_backup = {
+            k: os.environ.get(k)
+            for k in (
+                "LOCAL_SQLITE_PATH",
+                "ENABLE_DEMO_SEED",
+                "ENABLE_USER_SEED",
+                "INCLUDE_SIMULATED_DATA",
+                "SUPABASE_URL",
+                "SUPABASE_ANON_KEY",
+                "SUPABASE_SERVICE_ROLE_KEY",
+                "GEMINI_API_KEY",
+            )
+        }
+        tmp_db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        tmp_db.close()
+        orig_execute = _LocalTableQuery.execute
+
+        def capped_execute(q_self):
+            resp = orig_execute(q_self)
+            if q_self._op == "select" and len(resp.data) > 1000:
+                resp.data = resp.data[:1000]
+            return resp
+
+        try:
+            os.environ["LOCAL_SQLITE_PATH"] = tmp_db.name
+            os.environ["ENABLE_DEMO_SEED"] = "false"
+            os.environ["ENABLE_USER_SEED"] = "false"
+            os.environ["INCLUDE_SIMULATED_DATA"] = "true"
+            for key in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "GEMINI_API_KEY"):
+                os.environ.pop(key, None)
+
+            supabase_client.reset_supabase_client_for_tests()
+            with TestClient(app) as client:
+                sb = supabase_client.get_supabase()
+                target = date(2026, 12, 25)
+
+                # Fill 6 older days with 1,200 rows each table (past PostgREST's 1,000-row cap)
+                prod_rows = []
+                exp_rows = []
+                for day_idx in range(1, 7):
+                    d_str = (target - timedelta(days=day_idx)).isoformat()
+                    for i in range(200):
+                        prod_rows.append({"data": d_str, "cliente": f"C{i}", "tipo": "entrada", "peso_kg": 10, "turno": "manha", "planta": "CNN", "origem": "mock"})
+                        exp_rows.append({"data": d_str, "cliente": f"C{i}", "horario_planejado": "08:00", "horario_real": None, "status": "atrasado", "peso_previsto_kg": 10, "peso_expedido_kg": 0, "turno": "manha", "planta": "CNN"})
+
+                # Target day (2026-12-25) has exact 75.0% efficiency (1500 / 2000) and 1 expedition
+                t_str = target.isoformat()
+                prod_rows.extend([
+                    {"data": t_str, "cliente": "Geral", "tipo": "entrada", "peso_kg": 2000, "turno": "manha", "planta": "CNN", "origem": "mock"},
+                    {"data": t_str, "cliente": "Hosp", "tipo": "saida", "peso_kg": 1500, "turno": "manha", "planta": "CNN", "origem": "mock"},
+                ])
+                exp_rows.append({"data": t_str, "cliente": "Hosp", "horario_planejado": "09:00", "horario_real": "08:55", "status": "concluido", "peso_previsto_kg": 1500, "peso_expedido_kg": 1500, "turno": "manha", "planta": "CNN"})
+
+                sb.table("producao_diaria").insert(prod_rows).execute()
+                sb.table("expedicao_diaria").insert(exp_rows).execute()
+                exp_count_before = len(exp_rows)
+
+                with patch.object(_LocalTableQuery, "execute", capped_execute):
+                    snap = client.get(f"/api/indicadores/resumo?target_date={t_str}").json()["data"]
+                    hist = client.get(f"/api/producao/historico?target_date={t_str}").json()["data"]
+                    ensure_window_seeded(target, days_back=6)
+
+                exp_count_after = len(sb.table("expedicao_diaria").select("id").execute().data or [])
+
+                self.assertTrue(snap["resumo"]["eficiencia_disponivel"])
+                self.assertEqual(snap["resumo"]["entrada_total"], 2000.0)
+                self.assertEqual(snap["resumo"]["saida_total"], 1500.0)
+                self.assertEqual(snap["resumo"]["eficiencia_pct"], 75.0)
+                self.assertEqual(snap["expedicao_stats"]["total"], 1)
+
+                h_today = next(d for d in hist["diario"] if d["data"] == t_str)
+                self.assertEqual(h_today["eficiencia"], 75.0)
+                self.assertEqual(exp_count_after, exp_count_before)
+        finally:
+            supabase_client.reset_supabase_client_for_tests()
+            for k, val in env_backup.items():
+                if val is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = val
+            try:
+                os.unlink(tmp_db.name)
+            except OSError:
+                pass
+
 
 if __name__ == "__main__":
     unittest.main()

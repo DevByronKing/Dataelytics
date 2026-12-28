@@ -165,7 +165,7 @@ export function OperationalDataQualityBanner({
         )}
         {noEntry && (
           <p className="leading-snug">
-            Sem apontamentos reais de entrada em <code className="font-mono">producao_diaria</code> para este filtro — a eficiência oficial é exibida como <strong>Sem dados</strong>.
+            Sem apontamentos de entrada em <code className="font-mono">producao_diaria</code> para este filtro — a eficiência oficial é exibida como <strong>Sem dados</strong>.
           </p>
         )}
         {!noEntry && hasPartial && (

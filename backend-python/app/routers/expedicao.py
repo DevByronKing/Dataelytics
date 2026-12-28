@@ -17,6 +17,7 @@ from app.core.metrics_engine import (
     default_include_mock,
     enrich_expedicoes_with_d1,
     evaluate_expedicoes,
+    fetch_all_rows,
     is_mock_expedicao_row,
     normalize_planta,
     normalize_target_date,
@@ -140,19 +141,26 @@ async def get_expedicoes_hoje(
     dt_d1 = (dt_ref - timedelta(days=1)).isoformat()
 
     def _query_window():
-        q = (
-            sb.table("expedicao_diaria")
-            .select("*")
-            .in_("data", [dt_d1, today])
-            .order("horario_planejado")
-            .limit(5000)
-        )
-        if planta_norm:
-            q = q.eq("planta", planta_norm)
-        return q.execute().data or []
+        def _build_q():
+            q = (
+                sb.table("expedicao_diaria")
+                .select("*")
+                .in_("data", [dt_d1, today])
+                .order("data", desc=True)
+                .order("horario_planejado")
+                .order("id")
+            )
+            if planta_norm:
+                q = q.eq("planta", planta_norm)
+            return q
+
+        return fetch_all_rows(_build_q)
 
     all_rows = _query_window()
-    raw_hoje = [r for r in all_rows if str(r.get("data") or "")[:10] == today]
+    raw_hoje = sorted(
+        [r for r in all_rows if str(r.get("data") or "")[:10] == today],
+        key=lambda r: str(r.get("horario_planejado") or ""),
+    )
 
     if (
         not raw_hoje
@@ -164,7 +172,10 @@ async def get_expedicoes_hoje(
             from app.core.seed_data import ensure_recent_days_seeded
             ensure_recent_days_seeded(days_back=14)
             all_rows = _query_window()
-            raw_hoje = [r for r in all_rows if str(r.get("data") or "")[:10] == today]
+            raw_hoje = sorted(
+                [r for r in all_rows if str(r.get("data") or "")[:10] == today],
+                key=lambda r: str(r.get("horario_planejado") or ""),
+            )
         except Exception as e:
             logger.warning("Lazy seed de expedição falhou (não-fatal): %s", e)
 
@@ -249,24 +260,43 @@ async def get_historico(
     sb = get_supabase()
     planta_norm = normalize_planta(planta)
     effective_include_mock = default_include_mock() if include_mock is None else include_mock
-    query = sb.table("expedicao_diaria").select("*")
 
     if mes and ano:
         start = f"{ano}-{mes:02d}-01"
         end_month = mes + 1 if mes < 12 else 1
         end_year = ano if mes < 12 else ano + 1
         end = f"{end_year}-{end_month:02d}-01"
-        query = query.gte("data", start).lt("data", end)
+        def _build_hist_q():
+            q = (
+                sb.table("expedicao_diaria")
+                .select("*")
+                .gte("data", start)
+                .lt("data", end)
+                .order("data", desc=True)
+                .order("horario_planejado")
+                .order("id")
+            )
+            if planta_norm:
+                q = q.eq("planta", planta_norm)
+            return q
     else:
         dt_ref, today_str = normalize_target_date(target_date)
         thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
-        query = query.gte("data", thirty_ago).lte("data", today_str)
+        def _build_hist_q():
+            q = (
+                sb.table("expedicao_diaria")
+                .select("*")
+                .gte("data", thirty_ago)
+                .lte("data", today_str)
+                .order("data", desc=True)
+                .order("horario_planejado")
+                .order("id")
+            )
+            if planta_norm:
+                q = q.eq("planta", planta_norm)
+            return q
 
-    if planta_norm:
-        query = query.eq("planta", planta_norm)
-
-    resp = query.order("data", desc=True).order("horario_planejado").limit(5000).execute()
-    rows = resp.data or []
+    rows = fetch_all_rows(_build_hist_q)
     if not effective_include_mock:
         rows = [r for r in rows if not is_mock_expedicao_row(r)]
     return {"success": True, "data": rows}
@@ -285,16 +315,20 @@ async def get_ranking(
     effective_include_mock = default_include_mock() if include_mock is None else include_mock
     thirty_ago = (dt_ref - timedelta(days=29)).isoformat()
 
-    q = (
-        sb.table("expedicao_diaria")
-        .select("cliente, status, peso_previsto_kg, peso_expedido_kg, observacoes, data, planta")
-        .gte("data", thirty_ago)
-        .lte("data", today_str)
-        .limit(5000)
-    )
-    if planta_norm:
-        q = q.eq("planta", planta_norm)
-    raw_data = q.execute().data or []
+    def _build_rank_q():
+        q = (
+            sb.table("expedicao_diaria")
+            .select("cliente, status, peso_previsto_kg, peso_expedido_kg, observacoes, data, planta")
+            .gte("data", thirty_ago)
+            .lte("data", today_str)
+            .order("data", desc=True)
+            .order("id")
+        )
+        if planta_norm:
+            q = q.eq("planta", planta_norm)
+        return q
+
+    raw_data = fetch_all_rows(_build_rank_q)
     data = raw_data if effective_include_mock else [r for r in raw_data if not is_mock_expedicao_row(r)]
 
     clients: dict = {}
