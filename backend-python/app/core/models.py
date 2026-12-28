@@ -63,12 +63,18 @@ class NPSCreate(BaseModel):
     turno: Optional[str] = Field(default=None, max_length=20)
 
 
+class AIConversationMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
 class AIQuestion(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     planta: Optional[str] = Field(default=None, max_length=80)
     planta_nome: Optional[str] = Field(default=None, max_length=80)
     language: Literal["pt", "en", "fr"] = "pt"
+    conversation_history: list[AIConversationMessage] = Field(default_factory=list, max_length=10)
 
 
 class EstoqueCreate(BaseModel):

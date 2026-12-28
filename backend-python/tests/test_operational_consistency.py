@@ -157,14 +157,49 @@ class TestOperationalConsistency(unittest.TestCase):
         self.assertIn("70.0%", ai_chat["answer"])
         self.assertIn(target, ai_chat["answer"])
 
-        # Simulate Gemini returning a drifting/wrong number without canonical prefix — guard must inject canonical header
+        # A conflicting efficiency claim must be removed rather than merely prefixed with the canonical value.
         with patch("app.routers.ai._call_gemini_api", return_value=("A eficiência estimada parece ser 20% hoje.", "mock-gemini")):
             ai_guarded = self.client.post(
                 "/api/ai/chat",
-                json={"message": "Resumo", "date": target, "planta": "Ananindeua"},
+                json={"message": "Qual a eficiência da planta hoje?", "date": target, "planta": "Ananindeua"},
             ).json()["data"]
             self.assertIn("70.0%", ai_guarded["answer"])
             self.assertIn(target, ai_guarded["answer"])
+            self.assertNotIn("20%", ai_guarded["answer"])
+
+    def test_ai_chat_includes_recent_history_for_follow_up_questions(self):
+        target = "2026-12-21"
+        history = [
+            {"role": "user", "content": "Quais expedições estão atrasadas?"},
+            {"role": "assistant", "content": "Hotel Y está atrasado."},
+        ]
+        with patch("app.routers.ai._call_gemini_api", return_value=("Hotel Y está atrasado.", "mock-gemini")) as call:
+            response = self.client.post(
+                "/api/ai/chat",
+                json={
+                    "message": "E qual o horário planejado?",
+                    "date": target,
+                    "planta": "Ananindeua",
+                    "conversation_history": history,
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        prompt = call.call_args.args[0]
+        self.assertIn("Quais expedições estão atrasadas?", prompt)
+        self.assertIn("Hotel Y está atrasado.", prompt)
+        self.assertIn("PERGUNTA ATUAL: E qual o horário planejado?", prompt)
+
+    def test_ai_chat_does_not_prepend_metrics_to_unrelated_answers(self):
+        answer = "Sou o copiloto operacional e posso explicar as telas do sistema."
+        with patch("app.routers.ai._call_gemini_api", return_value=(answer, "mock-gemini")):
+            response = self.client.post(
+                "/api/ai/chat",
+                json={"message": "Qual é o seu papel?", "date": "2026-12-21"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["answer"], answer)
 
     def test_client_efficiency_uses_client_production_input_and_output(self):
         target = "2026-12-22"

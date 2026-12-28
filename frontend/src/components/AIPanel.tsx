@@ -142,6 +142,13 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
     const clean = questionText.trim();
     if (!clean || loading) return;
 
+    const conversationHistory = messages
+      .filter(message => message.role !== 'system' || !message.text.startsWith('⚠️'))
+      .slice(-10)
+      .map(message => ({
+        role: message.role === 'user' ? 'user' as const : 'assistant' as const,
+        content: message.text,
+      }));
     const token = guardRef.current.next();
     setInputValue('');
     setMessages(prev => [...prev, { role: 'user', text: clean }]);
@@ -157,6 +164,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
           planta: planta || undefined,
           planta_nome: plantaLabel || undefined,
           language: lang,
+          conversation_history: conversationHistory,
         }),
       });
       if (!token.isLatest()) return;
