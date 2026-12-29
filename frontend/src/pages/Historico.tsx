@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import { apiFetch } from '../lib/supabase'
 import { buildOperationalQuery, createRequestGuard } from '../lib/requestGuard'
+import { AUTO_REFRESH_INTERVAL_MS } from '../hooks/useData'
 import DatePicker from '../components/DatePicker'
 import FilterBar from '../components/FilterBar'
 import ClientModal from '../components/ClientModal'
@@ -37,9 +38,12 @@ interface MonthlyExpedition {
   status: string
   peso_previsto_kg: number
   peso_expedido_kg: number
+  turno?: string | null
   origem?: string | null
   observacoes?: string | null
 }
+
+type HistoryStatusKey = 'withinTime' | 'overdue' | 'nearLimit' | 'pending'
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
@@ -54,17 +58,40 @@ export default function Historico() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [mockIgnored, setMockIgnored] = useState(0)
+
+  // Filters
   const [clienteFiltro, setClienteFiltro] = useState('todos')
+  const [diaFiltro, setDiaFiltro] = useState<string>('todos')
+  const [statusFiltro, setStatusFiltro] = useState<string>('todos')
+  const [buscaClienteMes, setBuscaClienteMes] = useState('')
+  const [visibleLimit, setVisibleLimit] = useState(30)
   const [selectedClient, setSelectedClient] = useState<string | null>(null)
+
   const guardRef = useRef(createRequestGuard())
+  const hasLoadedOnceRef = useRef(false)
   const toast = useToast()
+
   const referenceDate = selectedDate || getTodayBRTISO()
   const historyMonth = referenceDate.slice(5, 7)
   const historyYear = referenceDate.slice(0, 4)
 
-  const loadData = useCallback(() => {
+  // Reset day filter if user changes month/year
+  useEffect(() => {
+    if (diaFiltro !== 'todos' && !diaFiltro.startsWith(`${historyYear}-${historyMonth}`)) {
+      setDiaFiltro('todos')
+    }
+  }, [diaFiltro, historyMonth, historyYear])
+
+  // Reset pagination when monthly filters change
+  useEffect(() => {
+    setVisibleLimit(30)
+  }, [diaFiltro, statusFiltro, buscaClienteMes, clienteFiltro, historyMonth, historyYear])
+
+  const loadData = useCallback((silent = false) => {
     const token = guardRef.current.next()
-    setLoading(true)
+    if (!silent || !hasLoadedOnceRef.current) {
+      setLoading(true)
+    }
     setError(null)
     const qs = buildOperationalQuery({ targetDate: selectedDate, planta: selectedPlantFilter })
     const monthlyQuery = new URLSearchParams({
@@ -83,6 +110,7 @@ export default function Historico() {
         setMockIgnored(prod.data.registros_mock_ignorados || 0)
         setRanking(rank.data || [])
         setExpeditionHistory(expeditions.data || [])
+        hasLoadedOnceRef.current = true
       })
       .catch(e => {
         if (isAbortError(e) || !token.isLatest()) return
@@ -98,21 +126,80 @@ export default function Historico() {
 
   useEffect(() => {
     const guard = guardRef.current
-    loadData()
-    window.addEventListener('data-refresh', loadData)
+    hasLoadedOnceRef.current = false
+    loadData(false)
+    const refreshSilent = () => {
+      if (!document.hidden) loadData(true)
+    }
+    const interval = setInterval(refreshSilent, AUTO_REFRESH_INTERVAL_MS)
+    window.addEventListener('data-refresh', refreshSilent)
+    document.addEventListener('visibilitychange', refreshSilent)
     return () => {
       guard.abort()
-      window.removeEventListener('data-refresh', loadData)
+      clearInterval(interval)
+      window.removeEventListener('data-refresh', refreshSilent)
+      document.removeEventListener('visibilitychange', refreshSilent)
     }
   }, [loadData])
 
   const filteredRanking = ranking.filter(r => clienteFiltro === 'todos' || r.cliente === clienteFiltro)
 
+  // Available days in the loaded month with counts, sorted newest first
+  const availableDays = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const row of expeditionHistory) {
+      const d = (row.data || '').slice(0, 10)
+      if (d) counts.set(d, (counts.get(d) || 0) + 1)
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([day, count]) => ({ day, count }))
+  }, [expeditionHistory])
+
+  // Filtered monthly shipments (Day + Status + Client Search + Contract dropdown)
+  const filteredMonthly = useMemo(() => {
+    const q = buscaClienteMes.trim().toLowerCase()
+    return expeditionHistory.filter(row => {
+      const dayIso = (row.data || '').slice(0, 10)
+      if (diaFiltro !== 'todos' && dayIso !== diaFiltro) return false
+      if (clienteFiltro !== 'todos' && row.cliente !== clienteFiltro) return false
+      if (q && !row.cliente.toLowerCase().includes(q)) return false
+      if (statusFiltro !== 'todos') {
+        const stKey = classifyHistoryStatus(row)
+        if (statusFiltro === 'withinTime' && stKey !== 'withinTime') return false
+        if (statusFiltro === 'overdue' && stKey !== 'overdue') return false
+        if (statusFiltro === 'pending' && stKey !== 'pending' && stKey !== 'nearLimit') return false
+      }
+      return true
+    })
+  }, [expeditionHistory, diaFiltro, clienteFiltro, buscaClienteMes, statusFiltro])
+
+  // Monthly / Filtered KPI summary
+  const monthlyStats = useMemo(() => {
+    let withinTime = 0
+    let overdue = 0
+    let pesoPrevisto = 0
+    let pesoExpedido = 0
+    for (const row of filteredMonthly) {
+      const stKey = classifyHistoryStatus(row)
+      if (stKey === 'withinTime') withinTime += 1
+      else if (stKey === 'overdue') overdue += 1
+      pesoPrevisto += Number(row.peso_previsto_kg || 0)
+      pesoExpedido += Number(row.peso_expedido_kg || 0)
+    }
+    const total = filteredMonthly.length
+    const slaPct = total > 0 ? ((total - overdue) / total) * 100 : null
+    return { total, withinTime, overdue, slaPct, pesoPrevisto, pesoExpedido }
+  }, [filteredMonthly])
+
+  const visibleMonthly = filteredMonthly.slice(0, visibleLimit)
+
   return (
     <div className="space-y-5 sm:space-y-6" style={{ animation: 'var(--animate-in)' }} id="historico-view">
+      {/* Header */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3 mb-1">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
+          <h1 className="text-base sm:text-xl font-bold m-0" style={{ color: 'var(--color-text-primary)' }}>
             📈 {t('hist.title')}
           </h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
@@ -166,7 +253,7 @@ export default function Historico() {
       </div>
 
       <OperationalSyncBanner loading={loading} moduleName="o Histórico de 30 dias" />
-      <OperationalErrorAlert error={error} onRetry={loadData} contextLabel="o histórico mensal" />
+      <OperationalErrorAlert error={error} onRetry={() => loadData(false)} contextLabel="o histórico mensal" />
 
       {!loading && mockIgnored > 0 && (
         <div
@@ -181,7 +268,7 @@ export default function Historico() {
         </div>
       )}
 
-      {/* Efficiency chart */}
+      {/* 30-Day Efficiency Chart */}
       <div className="card-glass p-4 sm:p-6 overflow-hidden">
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 sm:mb-8 gap-3">
           <div>
@@ -254,6 +341,7 @@ export default function Historico() {
                 const ef = hasData ? Number(d.eficiencia) : 0
                 const h = hasData ? Math.min(100, Math.max(4, ef)) : 0
                 const hitMeta = hasData && ef >= 94
+                const isFilteredDay = diaFiltro === d.data
                 const color = !hasData
                   ? 'var(--color-text-muted)'
                   : hitMeta
@@ -261,7 +349,16 @@ export default function Historico() {
                   : 'var(--color-status-danger)'
 
                 return (
-                  <div key={d.data || i} className="flex flex-col items-center flex-shrink-0 group h-full justify-end relative" style={{ width: '36px' }}>
+                  <div
+                    key={d.data || i}
+                    onClick={() => {
+                      if (d.data?.startsWith(`${historyYear}-${historyMonth}`)) {
+                        setDiaFiltro(prev => (prev === d.data ? 'todos' : d.data))
+                      }
+                    }}
+                    className="flex flex-col items-center flex-shrink-0 group h-full justify-end relative"
+                    style={{ width: '36px' }}
+                  >
                     <div className="opacity-0 group-hover:opacity-100 transition-all duration-200 absolute bottom-[calc(100%+2px)] bg-black/90 text-white text-[11px] py-2 px-3 rounded-xl whitespace-nowrap pointer-events-none z-50 shadow-2xl border border-white/10 flex flex-col items-center backdrop-blur-md">
                       <span className="font-extrabold text-sm mb-1" style={{ color }}>
                         {hasData ? `${ef.toFixed(1)}%` : t('hist.noData')}
@@ -279,6 +376,7 @@ export default function Historico() {
                           className="w-[82%] rounded-t-md transition-all duration-300 ease-out group-hover:brightness-125 cursor-pointer"
                           style={{
                             height: `${h}%`,
+                            outline: isFilteredDay ? '2px solid #FACC15' : undefined,
                             background: hitMeta
                               ? 'linear-gradient(to top, var(--color-verde-sustentavel-dark), var(--color-verde-sustentavel))'
                               : 'linear-gradient(to top, #991b1b, var(--color-status-danger))',
@@ -293,7 +391,13 @@ export default function Historico() {
                       )}
                     </div>
 
-                    <span className="text-[9px] sm:text-[10px] font-mono h-8 flex items-center justify-center" style={{ color: 'var(--color-text-muted)' }}>
+                    <span
+                      className="text-[9px] sm:text-[10px] font-mono h-8 flex items-center justify-center"
+                      style={{
+                        color: isFilteredDay ? '#FACC15' : 'var(--color-text-muted)',
+                        fontWeight: isFilteredDay ? 800 : 500,
+                      }}
+                    >
                       {formatShortHistoryDate(d.data, locale)}
                     </span>
                   </div>
@@ -304,46 +408,292 @@ export default function Historico() {
         )}
       </div>
 
-      {/* Full monthly expedition ledger */}
+      {/* ═══════════ Redesigned Monthly Expedition Ledger + Day Filter ═══════════ */}
       <div className="card-glass overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-white/5">
-          <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
-            🗓️ {t('hist.monthlyShipments')} — {historyMonth}/{historyYear}
-          </h3>
-          <p className="text-xs mt-1 mb-0" style={{ color: 'var(--color-text-muted)' }}>
-            {t('hist.monthlyDescription')}
-          </p>
+        {/* Header + Interactive Filter Controls */}
+        <div className="p-3.5 sm:p-5 border-b border-white/5 space-y-3.5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold m-0 flex items-center gap-2 flex-wrap" style={{ color: 'var(--color-text-primary)' }}>
+                <span>🗓️ {t('hist.monthlyShipments')} — {historyMonth}/{historyYear}</span>
+                {diaFiltro !== 'todos' && (
+                  <span
+                    className="text-[11px] font-mono px-2.5 py-0.5 rounded-full font-bold"
+                    style={{ background: 'rgba(0, 155, 152, 0.16)', color: 'var(--color-elis-teal)' }}
+                  >
+                    📅 {formatHistoryDate(diaFiltro, locale)}
+                  </span>
+                )}
+              </h3>
+              <p className="text-xs mt-1 mb-0" style={{ color: 'var(--color-text-muted)' }}>
+                {t('hist.monthlyDescription')}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              disabled={filteredMonthly.length === 0}
+              onClick={() => {
+                exportToExcel(
+                  filteredMonthly.map(row => ({
+                    Data: formatHistoryDate(row.data, locale),
+                    Cliente: row.cliente,
+                    Planejado: row.horario_planejado?.slice(0, 5) || '',
+                    Saida_Real: row.horario_real?.slice(0, 5) || '',
+                    Status_SLA: getHistoryStatusLabel(row, t),
+                    Previsto_kg: Number(row.peso_previsto_kg || 0),
+                    Expedido_kg: Number(row.peso_expedido_kg || 0),
+                  })),
+                  `historico_expedicao_${diaFiltro !== 'todos' ? diaFiltro : `${historyYear}_${historyMonth}`}.xlsx`,
+                  'Historico_Mensal'
+                )
+                toast.info(t('hist.exported'), t('hist.exportedBody'))
+              }}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap self-start md:self-auto disabled:opacity-40"
+              style={{
+                background: 'var(--color-surface-2)',
+                color: 'var(--color-text-secondary)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              📊 {t('hist.exportMonthXlsx')} ({filteredMonthly.length})
+            </button>
+          </div>
+
+          {/* Filter Toolbar: Day Selector + Selected Day Quick Chip + Status Chips + Client Search */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-2.5 items-center">
+            {/* 1. Day of Month Filter */}
+            <div className="xl:col-span-4 flex items-center gap-2">
+              <div className="relative flex-1">
+                <select
+                  aria-label={t('hist.dayFilter')}
+                  value={diaFiltro}
+                  onChange={e => setDiaFiltro(e.target.value)}
+                  className="w-full h-9 pl-3 pr-8 rounded-xl text-xs font-semibold outline-none cursor-pointer"
+                  style={{
+                    background: 'var(--color-surface-2)',
+                    color: 'var(--color-text-primary)',
+                    border: `1px solid ${diaFiltro !== 'todos' ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
+                  }}
+                >
+                  <option value="todos">📅 {t('hist.allDays')} ({expeditionHistory.length})</option>
+                  {availableDays.map(d => (
+                    <option key={d.day} value={d.day}>
+                      📅 {formatHistoryDate(d.day, locale)} ({d.count} viagens)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {availableDays.some(d => d.day === referenceDate) && (
+                <button
+                  type="button"
+                  onClick={() => setDiaFiltro(prev => (prev === referenceDate ? 'todos' : referenceDate))}
+                  className="h-9 px-3 rounded-xl text-[11px] font-bold whitespace-nowrap shrink-0 transition-all"
+                  style={{
+                    background: diaFiltro === referenceDate ? 'var(--color-elis-teal)' : 'var(--color-surface-2)',
+                    color: diaFiltro === referenceDate ? '#fff' : 'var(--color-text-secondary)',
+                    border: `1px solid ${diaFiltro === referenceDate ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
+                  }}
+                  title={t('hist.onlySelectedDay')}
+                >
+                  🎯 {formatShortHistoryDate(referenceDate, locale)}
+                </button>
+              )}
+            </div>
+
+            {/* 2. Status SLA Quick Pills */}
+            <div className="xl:col-span-5 flex items-center gap-1.5 overflow-x-auto py-0.5">
+              {[
+                { id: 'todos', label: t('common.all') },
+                { id: 'withinTime', label: `🟢 ${t('status.withinTime')}` },
+                { id: 'overdue', label: `🔴 ${t('status.overdue')}` },
+                { id: 'pending', label: `⏳ ${t('status.pending')}` },
+              ].map(pill => {
+                const active = statusFiltro === pill.id
+                return (
+                  <button
+                    key={pill.id}
+                    type="button"
+                    onClick={() => setStatusFiltro(pill.id)}
+                    className="h-9 px-3 rounded-xl text-[11px] font-bold whitespace-nowrap transition-all"
+                    style={{
+                      background: active ? 'rgba(0, 155, 152, 0.16)' : 'var(--color-surface-2)',
+                      color: active ? 'var(--color-elis-teal)' : 'var(--color-text-secondary)',
+                      border: `1px solid ${active ? 'var(--color-elis-teal)' : 'var(--border-subtle)'}`,
+                    }}
+                  >
+                    {pill.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* 3. Instant Client Search */}
+            <div className="sm:col-span-2 xl:col-span-3 relative">
+              <input
+                type="search"
+                value={buscaClienteMes}
+                onChange={e => setBuscaClienteMes(e.target.value)}
+                placeholder={`🔍 ${t('hist.searchClientPh')}`}
+                className="w-full h-9 px-3 rounded-xl text-xs outline-none"
+                style={{
+                  background: 'var(--color-surface-2)',
+                  color: 'var(--color-text-primary)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* 4 Summary Mini-KPIs for Current Selection */}
+          {!loading && expeditionHistory.length > 0 && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+              <div className="p-3 rounded-xl" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <span className="text-[10px] uppercase font-bold block" style={{ color: 'var(--color-text-muted)' }}>
+                  {t('hist.totalTrips')}
+                </span>
+                <strong className="font-mono text-lg sm:text-xl font-extrabold" style={{ color: 'var(--color-text-primary)' }}>
+                  {monthlyStats.total.toLocaleString(locale)}
+                </strong>
+              </div>
+
+              <div className="p-3 rounded-xl" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <span className="text-[10px] uppercase font-bold block" style={{ color: 'var(--color-text-muted)' }}>
+                  {t('hist.slaCompliance')}
+                </span>
+                <strong
+                  className="font-mono text-lg sm:text-xl font-extrabold"
+                  style={{
+                    color:
+                      monthlyStats.slaPct === null
+                        ? 'var(--color-text-muted)'
+                        : monthlyStats.slaPct >= 90
+                        ? 'var(--color-status-ok)'
+                        : 'var(--color-status-warning)',
+                  }}
+                >
+                  {monthlyStats.slaPct !== null ? `${monthlyStats.slaPct.toFixed(1)}%` : '—'}
+                </strong>
+                <span className="text-[10px] font-mono ml-1.5" style={{ color: 'var(--color-text-muted)' }}>
+                  ({monthlyStats.withinTime})
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <span className="text-[10px] uppercase font-bold block" style={{ color: 'var(--color-text-muted)' }}>
+                  {t('hist.delayed')}
+                </span>
+                <strong
+                  className="font-mono text-lg sm:text-xl font-extrabold"
+                  style={{ color: monthlyStats.overdue > 0 ? 'var(--color-status-danger)' : 'var(--color-status-ok)' }}
+                >
+                  {monthlyStats.overdue.toLocaleString(locale)}
+                </strong>
+              </div>
+
+              <div className="p-3 rounded-xl" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}>
+                <span className="text-[10px] uppercase font-bold block" style={{ color: 'var(--color-text-muted)' }}>
+                  {t('hist.shippedVolume')}
+                </span>
+                <strong className="font-mono text-lg sm:text-xl font-extrabold" style={{ color: 'var(--color-elis-teal)' }}>
+                  {(monthlyStats.pesoExpedido / 1000).toFixed(1)} t
+                </strong>
+                <span className="text-[10px] font-mono ml-1.5" style={{ color: 'var(--color-text-muted)' }}>
+                  / {(monthlyStats.pesoPrevisto / 1000).toFixed(1)}t
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
         {loading ? (
-          <p className="text-center py-6 text-xs" style={{ color: 'var(--color-text-muted)' }}>{t('hist.loadingMonth')}</p>
-        ) : expeditionHistory.length === 0 ? (
-          <p className="text-center py-6 text-xs" style={{ color: 'var(--color-text-muted)' }}>{t('hist.noMonthShipments')}</p>
+          <p className="text-center py-8 text-xs" style={{ color: 'var(--color-text-muted)' }}>{t('hist.loadingMonth')}</p>
+        ) : filteredMonthly.length === 0 ? (
+          <div className="text-center py-10 px-4 space-y-2">
+            <p className="text-xs font-medium m-0" style={{ color: 'var(--color-text-muted)' }}>
+              {t('hist.noMonthShipments')}
+            </p>
+            {(diaFiltro !== 'todos' || statusFiltro !== 'todos' || buscaClienteMes || clienteFiltro !== 'todos') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDiaFiltro('todos')
+                  setStatusFiltro('todos')
+                  setBuscaClienteMes('')
+                  setClienteFiltro('todos')
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-bold text-white"
+                style={{ background: 'var(--color-elis-teal)' }}
+              >
+                Limpar filtros do mês
+              </button>
+            )}
+          </div>
         ) : (
           <>
+            {/* MOBILE CARD VIEW (< 768px) */}
             <div className="md:hidden divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {expeditionHistory.map(row => {
-                const status = getHistoryStatus(row, t)
+              {visibleMonthly.map(row => {
+                const stKey = classifyHistoryStatus(row)
+                const statusLabel = getHistoryStatusLabel(row, t)
+                const prevKg = Number(row.peso_previsto_kg || 0)
+                const expKg = Number(row.peso_expedido_kg || 0)
                 return (
-                  <div key={row.id} className="p-3.5 space-y-1.5">
+                  <div
+                    key={row.id}
+                    className="p-3.5 space-y-2"
+                    style={{
+                      borderLeft:
+                        stKey === 'overdue'
+                          ? '3px solid var(--color-status-danger)'
+                          : stKey === 'withinTime'
+                          ? '3px solid var(--color-status-ok)'
+                          : '3px solid transparent',
+                    }}
+                  >
                     <div className="flex items-start justify-between gap-2">
-                      <strong className="text-xs" style={{ color: 'var(--color-text-primary)' }}>{row.cliente}</strong>
-                      <span className="status-badge" style={statusStyle(status, t)}>{status}</span>
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedClient(row.cliente)}
+                          className="font-bold text-sm text-left hover:underline leading-snug block truncate"
+                          style={{ color: 'var(--color-text-primary)' }}
+                        >
+                          {row.cliente}
+                        </button>
+                        <span className="text-[11px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                          📅 {formatHistoryDate(row.data, locale)}
+                        </span>
+                      </div>
+                      <span className="status-badge shrink-0" style={statusBadgeStyle(stKey)}>
+                        {statusDotEmoji(stKey)} {statusLabel}
+                      </span>
                     </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                      <span>{formatHistoryDate(row.data, locale)}</span>
-                      <span>{t('hist.planned')} {row.horario_planejado?.slice(0, 5) || '—'}</span>
-                      <span>{t('hist.actual')} {row.horario_real?.slice(0, 5) || '—'}</span>
+
+                    <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl text-center text-xs" style={{ background: 'var(--color-surface-2)' }}>
+                      <div>
+                        <span className="text-[10px] block" style={{ color: 'var(--color-text-muted)' }}>{t('hist.planned')}</span>
+                        <strong className="font-mono">{row.horario_planejado?.slice(0, 5) || '—'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] block" style={{ color: 'var(--color-text-muted)' }}>{t('hist.actual')}</span>
+                        <strong className="font-mono" style={{ color: row.horario_real ? 'var(--color-elis-teal)' : 'var(--color-text-muted)' }}>
+                          {row.horario_real?.slice(0, 5) || '—'}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] block" style={{ color: 'var(--color-text-muted)' }}>{t('hist.shippedKg')}</span>
+                        <strong className="font-mono">{expKg.toLocaleString(locale)} / {prevKg.toLocaleString(locale)}</strong>
+                      </div>
                     </div>
-                    {isSimulatedExpedition(row) && (
-                      <span className="text-[10px] font-bold text-amber-400">{t('hist.simulated')}</span>
-                    )}
                   </div>
                 )
               })}
             </div>
 
-            <div className="hidden md:block overflow-auto" style={{ maxHeight: '420px' }}>
+            {/* DESKTOP TABLE VIEW (>= 768px) */}
+            <div className="hidden md:block overflow-auto" style={{ maxHeight: '480px' }}>
               <table className="data-table">
                 <thead>
                   <tr>
@@ -357,33 +707,127 @@ export default function Historico() {
                   </tr>
                 </thead>
                 <tbody>
-                  {expeditionHistory.map(row => {
-                    const status = getHistoryStatus(row, t)
+                  {visibleMonthly.map(row => {
+                    const stKey = classifyHistoryStatus(row)
+                    const statusLabel = getHistoryStatusLabel(row, t)
+                    const prevKg = Number(row.peso_previsto_kg || 0)
+                    const expKg = Number(row.peso_expedido_kg || 0)
+                    const pctWeight = prevKg > 0 ? Math.min(100, Math.round((expKg / prevKg) * 100)) : 0
                     return (
-                      <tr key={row.id}>
-                        <td className="font-mono">{formatHistoryDate(row.data, locale)}</td>
+                      <tr
+                        key={row.id}
+                        style={{
+                          borderLeft:
+                            stKey === 'overdue'
+                              ? '3px solid var(--color-status-danger)'
+                              : stKey === 'withinTime'
+                              ? '3px solid var(--color-status-ok)'
+                              : '3px solid transparent',
+                        }}
+                      >
+                        <td className="font-mono whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setDiaFiltro(prev => (prev === row.data.slice(0, 10) ? 'todos' : row.data.slice(0, 10)))}
+                            className="hover:underline font-semibold"
+                            style={{ color: 'var(--color-text-secondary)' }}
+                            title="Filtrar este dia"
+                          >
+                            {formatHistoryDate(row.data, locale)}
+                          </button>
+                        </td>
                         <td className="font-medium">
-                          <div>{row.cliente}</div>
-                          {isSimulatedExpedition(row) && (
-                            <span className="text-[10px] font-bold text-amber-400">{t('hist.simulated')}</span>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedClient(row.cliente)}
+                            className="font-bold hover:underline text-left"
+                            style={{ color: 'var(--color-text-primary)' }}
+                          >
+                            {row.cliente}
+                          </button>
                         </td>
                         <td className="font-mono">{row.horario_planejado?.slice(0, 5) || '—'}</td>
-                        <td className="font-mono">{row.horario_real?.slice(0, 5) || '—'}</td>
-                        <td><span className="status-badge" style={statusStyle(status, t)}>{status}</span></td>
-                        <td className="font-mono">{Number(row.peso_previsto_kg || 0).toLocaleString(locale)}</td>
-                        <td className="font-mono">{Number(row.peso_expedido_kg || 0).toLocaleString(locale)}</td>
+                        <td
+                          className="font-mono font-semibold"
+                          style={{ color: row.horario_real ? 'var(--color-elis-teal)' : 'var(--color-text-muted)' }}
+                        >
+                          {row.horario_real?.slice(0, 5) || '—'}
+                        </td>
+                        <td>
+                          <span className="status-badge whitespace-nowrap" style={statusBadgeStyle(stKey)}>
+                            {statusDotEmoji(stKey)} {statusLabel}
+                          </span>
+                        </td>
+                        <td className="font-mono">{prevKg.toLocaleString(locale)}</td>
+                        <td style={{ minWidth: '135px' }}>
+                          <div className="flex items-center justify-between gap-2 font-mono text-xs mb-1">
+                            <strong>{expKg.toLocaleString(locale)}</strong>
+                            <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
+                              {pctWeight}%
+                            </span>
+                          </div>
+                          <div className="progress-track" style={{ height: '6px' }}>
+                            <div
+                              className={`progress-fill ${pctWeight >= 94 ? 'meta-ok' : ''}`}
+                              style={{
+                                width: `${pctWeight}%`,
+                                height: '100%',
+                                borderRadius: '4px',
+                                background:
+                                  pctWeight >= 94
+                                    ? 'var(--color-status-ok)'
+                                    : pctWeight > 0
+                                    ? 'var(--color-elis-teal)'
+                                    : 'transparent',
+                              }}
+                            />
+                          </div>
+                        </td>
                       </tr>
                     )
                   })}
                 </tbody>
               </table>
             </div>
+
+            {/* Clean Pagination Footer */}
+            {filteredMonthly.length > visibleLimit && (
+              <div
+                className="p-3.5 border-t flex flex-wrap items-center justify-between gap-2 text-xs"
+                style={{ borderColor: 'var(--border-subtle)', background: 'var(--color-surface-2)' }}
+              >
+                <span style={{ color: 'var(--color-text-muted)' }}>
+                  Exibindo <strong>{visibleMonthly.length}</strong> de <strong>{filteredMonthly.length}</strong> expedições filtradas
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit(prev => prev + 30)}
+                    className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-white"
+                    style={{ background: 'var(--color-elis-teal)' }}
+                  >
+                    + Ver mais 30
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit(filteredMonthly.length)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+                    style={{
+                      background: 'var(--color-surface-3)',
+                      color: 'var(--color-text-secondary)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    Mostrar todas ({filteredMonthly.length})
+                  </button>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {/* Ranking */}
+      {/* Ranking 30 Dias */}
       <div className="card-glass overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-white/5">
           <h3 className="text-sm font-semibold m-0" style={{ color: 'var(--color-text-secondary)' }}>
@@ -480,31 +924,60 @@ export default function Historico() {
   )
 }
 
-function getHistoryStatus(row: MonthlyExpedition, t: (key: TKey) => string): string {
+function classifyHistoryStatus(row: MonthlyExpedition): HistoryStatusKey {
   if (row.status === 'concluido') {
-    if (!row.horario_real) return t('status.concluded')
+    if (!row.horario_real || !row.horario_planejado) return 'withinTime'
     return row.horario_real.slice(0, 5) <= row.horario_planejado.slice(0, 5)
-      ? t('status.withinTime')
-      : t('status.overdue')
+      ? 'withinTime'
+      : 'overdue'
   }
-  if (row.status === 'atrasado') return t('status.overdue')
-  if (row.status === 'proximo') return t('status.nearLimit')
+  if (row.status === 'atrasado') return 'overdue'
+  if (row.status === 'proximo') return 'nearLimit'
+  return 'pending'
+}
+
+function getHistoryStatusLabel(row: MonthlyExpedition, t: (key: TKey) => string): string {
+  const key = classifyHistoryStatus(row)
+  if (key === 'withinTime') return t('status.withinTime')
+  if (key === 'overdue') return t('status.overdue')
+  if (key === 'nearLimit') return t('status.nearLimit')
   return t('status.pending')
 }
 
-function isSimulatedExpedition(row: MonthlyExpedition): boolean {
-  return row.origem?.toLowerCase() === 'mock' || row.observacoes?.toUpperCase().includes('[MOCK') === true
+function statusDotEmoji(key: HistoryStatusKey): string {
+  if (key === 'withinTime') return '🟢'
+  if (key === 'overdue') return '🔴'
+  if (key === 'nearLimit') return '🟡'
+  return '⏳'
 }
 
-function statusStyle(status: string, t: (key: TKey) => string): CSSProperties {
-  const color = status === t('status.withinTime')
-    ? 'var(--color-status-ok)'
-    : status === t('status.overdue')
-    ? 'var(--color-status-danger)'
-    : status === t('status.nearLimit')
-    ? 'var(--color-status-warning)'
-    : 'var(--color-status-info)'
-  return { color, background: 'var(--color-surface-2)' }
+function statusBadgeStyle(key: HistoryStatusKey): CSSProperties {
+  if (key === 'withinTime') {
+    return {
+      color: 'var(--color-status-ok)',
+      background: 'rgba(16, 185, 129, 0.12)',
+      border: '1px solid rgba(16, 185, 129, 0.28)',
+    }
+  }
+  if (key === 'overdue') {
+    return {
+      color: 'var(--color-status-danger)',
+      background: 'rgba(239, 68, 68, 0.12)',
+      border: '1px solid rgba(239, 68, 68, 0.28)',
+    }
+  }
+  if (key === 'nearLimit') {
+    return {
+      color: 'var(--color-status-warning)',
+      background: 'rgba(245, 158, 11, 0.12)',
+      border: '1px solid rgba(245, 158, 11, 0.28)',
+    }
+  }
+  return {
+    color: 'var(--color-status-info)',
+    background: 'rgba(59, 130, 246, 0.12)',
+    border: '1px solid rgba(59, 130, 246, 0.25)',
+  }
 }
 
 function formatHistoryDate(value: string, locale: string): string {

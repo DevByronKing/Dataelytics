@@ -57,6 +57,7 @@ export interface ProducaoCliente {
   peso_previsto: number
   peso_expedido: number
   entrada_real: number
+  entrada_origem?: 'direta' | 'rateio_recepcao_suja' | 'indisponivel'
   saida_real: number
   coletado_d1_kg?: number
   indice_d1_pct?: number
@@ -147,6 +148,8 @@ function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
+export const AUTO_REFRESH_INTERVAL_MS = 60_000
+
 /* ─── Expedição Hook ─── */
 export function useExpedicao(date?: string, planta?: string) {
   const targetKey = `${date || '__hoje__'}::${planta || '__todas__'}`
@@ -200,7 +203,7 @@ export function useExpedicao(date?: string, planta?: string) {
     fetchData()
     const interval = setInterval(() => {
       if (!document.hidden) fetchData()
-    }, 30000)
+    }, AUTO_REFRESH_INTERVAL_MS)
     const onVisibilityChange = () => {
       if (!document.hidden) fetchData()
     }
@@ -403,7 +406,7 @@ export function useProducao(date?: string, planta?: string) {
     fetchData()
     const interval = setInterval(() => {
       if (!document.hidden) fetchData()
-    }, 30000)
+    }, AUTO_REFRESH_INTERVAL_MS)
     const onVisibilityChange = () => {
       if (!document.hidden) fetchData()
     }
@@ -474,12 +477,14 @@ export function useAlertas() {
       if (!document.hidden) fetchData()
     }
     refreshVisible()
-    const interval = setInterval(refreshVisible, 15000)
+    const interval = setInterval(refreshVisible, AUTO_REFRESH_INTERVAL_MS)
     window.addEventListener('alerts-updated', refreshVisible)
+    window.addEventListener('data-refresh', refreshVisible)
     document.addEventListener('visibilitychange', refreshVisible)
     return () => {
       clearInterval(interval)
       window.removeEventListener('alerts-updated', refreshVisible)
+      window.removeEventListener('data-refresh', refreshVisible)
       document.removeEventListener('visibilitychange', refreshVisible)
     }
   }, [fetchData])
@@ -560,7 +565,7 @@ export function useEstoque() {
       if (!document.hidden) fetchData()
     }
     refreshVisible()
-    const interval = setInterval(refreshVisible, 30000)
+    const interval = setInterval(refreshVisible, AUTO_REFRESH_INTERVAL_MS)
     window.addEventListener('data-refresh', refreshVisible)
     document.addEventListener('visibilitychange', refreshVisible)
     return () => {

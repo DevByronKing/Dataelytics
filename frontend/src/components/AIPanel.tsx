@@ -20,10 +20,14 @@ interface ChatMessage {
 
 const QUICK_PROMPTS: { label: TKey; prompt: TKey }[] = [
   { label: 'ai.quickEfficiency', prompt: 'ai.quickEfficiencyPrompt' },
+  { label: 'ai.quickSystem', prompt: 'ai.quickSystemPrompt' },
+  { label: 'ai.quickClients', prompt: 'ai.quickClientsPrompt' },
   { label: 'ai.quickD1', prompt: 'ai.quickD1Prompt' },
   { label: 'ai.quickCost', prompt: 'ai.quickCostPrompt' },
   { label: 'ai.quickStock', prompt: 'ai.quickStockPrompt' },
 ];
+
+const prewarmCache = new Map<string, ChatMessage>();
 
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
@@ -37,11 +41,11 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const guardRef = useRef(createRequestGuard());
-  const lastLoadedKeyRef = useRef<string | undefined>(undefined);
-  const completedKeyRef = useRef<string | undefined>(undefined);
-  const { broadcastDelays, sending } = useOmnichannel();
+  const activeKeyRef = useRef<string>('');
+  const { broadcastDelays, openComposer, sending } = useOmnichannel();
 
   const filterKey = `${date || '__hoje__'}::${planta || '__todas__'}::${plantaLabel || ''}::${lang}`;
+  activeKeyRef.current = filterKey;
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -57,86 +61,103 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
     scrollToBottom();
   }, [messages, loading]);
 
-  const loadInitialAnalysis = useCallback(async () => {
-    const token = guardRef.current.next();
-    setLoading(true);
-    try {
-      const res = await apiFetch('/ai/chat', {
-        method: 'POST',
-        signal: token.signal,
-        body: JSON.stringify({
-          message:
-            t('ai.initialPrompt'),
-          date: date || undefined,
-          planta: planta || undefined,
-          planta_nome: plantaLabel || undefined,
-          language: lang,
-        }),
-      });
-      if (!token.isLatest()) return;
-      setMessages([{ role: 'system', text: res.data.answer, model: res.data.model }]);
-      completedKeyRef.current = filterKey;
-    } catch (e) {
-      if (isAbortError(e) || !token.isLatest()) return;
-      const msg = e instanceof Error ? e.message : t('ai.tryAgain');
-      setMessages([
-        {
-          role: 'system',
-          text: `⚠️ ${t('ai.requestError')}: ${msg}`,
-        },
-      ]);
-      completedKeyRef.current = filterKey;
-    } finally {
-      if (token.isLatest()) {
-        setLoading(false);
-      }
-    }
-  }, [date, filterKey, lang, planta, plantaLabel, t]);
+  const fetchInstantBriefing = useCallback(
+    async (signal?: AbortSignal): Promise<ChatMessage> => {
+      const params = new URLSearchParams({ fast: 'true', language: lang });
+      if (date) params.set('date', date);
+      if (planta) params.set('planta', planta);
+      if (plantaLabel) params.set('planta_nome', plantaLabel);
+      const res = await apiFetch<{ data: { insights: string; model?: string } }>(
+        `/ai/insights?${params.toString()}`,
+        { signal }
+      );
+      const msg: ChatMessage = {
+        role: 'system',
+        text: res.data.insights,
+        model: res.data.model || 'instant-canonical',
+      };
+      prewarmCache.set(filterKey, msg);
+      return msg;
+    },
+    [date, filterKey, lang, planta, plantaLabel]
+  );
 
-  // Abort pending requests and clear stale messages when filter changes
+  const loadInitialAnalysis = useCallback(
+    async (forceNetwork = false) => {
+      if (!forceNetwork) {
+        const cached = prewarmCache.get(filterKey);
+        if (cached) {
+          setMessages([cached]);
+          setLoading(false);
+          return;
+        }
+      }
+
+      const token = guardRef.current.next();
+      setLoading(true);
+      try {
+        const msg = await fetchInstantBriefing(token.signal);
+        if (!token.isLatest()) return;
+        setMessages([msg]);
+      } catch (e) {
+        if (isAbortError(e) || !token.isLatest()) return;
+        const errMsg = e instanceof Error ? e.message : t('ai.tryAgain');
+        setMessages([{ role: 'system', text: `⚠️ ${t('ai.requestError')}: ${errMsg}` }]);
+      } finally {
+        if (token.isLatest()) {
+          setLoading(false);
+        }
+      }
+    },
+    [fetchInstantBriefing, filterKey, t]
+  );
+
+  // Background pre-warm so opening the Copilot is instantaneous (0ms perceived delay)
   useEffect(() => {
-    const guard = guardRef.current;
-    const filterChanged =
-      lastLoadedKeyRef.current !== undefined && lastLoadedKeyRef.current !== filterKey;
-    if (filterChanged) {
-      setMessages([]);
-      setInputValue('');
-      setLoading(false);
-      completedKeyRef.current = undefined;
-    }
-
-    if (!isOpen) {
-      if (completedKeyRef.current !== filterKey) {
-        lastLoadedKeyRef.current = undefined;
+    const cached = prewarmCache.get(filterKey);
+    if (isOpen) {
+      if (cached) {
+        setMessages(prev => (prev.length > 0 && prev[0].text === cached.text ? prev : [cached]));
+      } else {
+        setMessages([]);
+        loadInitialAnalysis(true);
       }
-      setLoading(false);
-      return () => guard.abort();
+      return;
     }
 
-    if (
-      lastLoadedKeyRef.current !== filterKey ||
-      completedKeyRef.current !== filterKey
-    ) {
-      lastLoadedKeyRef.current = filterKey;
-      loadInitialAnalysis();
-    }
+    setMessages(cached ? [cached] : []);
+    setInputValue('');
+    setLoading(false);
+
+    if (cached) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      fetchInstantBriefing(controller.signal)
+        .then(msg => {
+          if (activeKeyRef.current === filterKey) {
+            setMessages(prev => (prev.length === 0 ? [msg] : prev));
+          }
+        })
+        .catch(() => {});
+    }, 300);
+
     return () => {
-      guard.abort();
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [isOpen, filterKey, loadInitialAnalysis]);
+  }, [filterKey, isOpen, fetchInstantBriefing, loadInitialAnalysis]);
 
-  // Refresh diagnosis when data mutates (e.g. driver delivery confirmation)
+  // Refresh diagnosis when operational data mutates
   useEffect(() => {
     const onRefresh = () => {
+      prewarmCache.delete(filterKey);
       if (isOpen) {
-        loadInitialAnalysis();
-      } else {
-        lastLoadedKeyRef.current = undefined;
+        loadInitialAnalysis(true);
       }
     };
     window.addEventListener('data-refresh', onRefresh);
     return () => window.removeEventListener('data-refresh', onRefresh);
-  }, [isOpen, loadInitialAnalysis]);
+  }, [filterKey, isOpen, loadInitialAnalysis]);
 
   const askQuestion = async (questionText: string) => {
     const clean = questionText.trim();
@@ -144,9 +165,9 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
 
     const conversationHistory = messages
       .filter(message => message.role !== 'system' || !message.text.startsWith('⚠️'))
-      .slice(-10)
+      .slice(-8)
       .map(message => ({
-        role: message.role === 'user' ? 'user' as const : 'assistant' as const,
+        role: message.role === 'user' ? ('user' as const) : ('assistant' as const),
         content: message.text,
       }));
     const token = guardRef.current.next();
@@ -217,7 +238,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
           } else if (pText.includes('⏰') || pText.includes('ℹ️') || pText.toLowerCase().includes('limite')) {
             borderAccent = 'rgba(245, 158, 11, 0.22)';
             leftBorder = 'var(--color-status-warning)';
-          } else if (pText.includes('💰') || pText.toLowerCase().includes('economia')) {
+          } else if (pText.includes('💰') || pText.includes('🏛️') || pText.toLowerCase().includes('economia')) {
             borderAccent = 'rgba(59, 130, 246, 0.22)';
             leftBorder = 'var(--color-status-info)';
           } else if (pText.includes('✅') || pText.includes('🏆')) {
@@ -259,14 +280,37 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
         })}
 
         {hasAlertAction && (
-          <button
-            disabled={sending}
-            onClick={() => broadcastDelays(date, planta)}
-            className="mt-2 w-full py-2.5 px-4 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-xs font-bold rounded-xl shadow-lg transition-all hover:scale-[1.01] flex justify-center items-center gap-2 disabled:opacity-50"
-          >
-            <span>📲</span>
-            {sending ? t('ai.alertSending') : t('ai.alertAction')}
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1">
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => broadcastDelays(date, planta)}
+              className="py-2.5 px-3 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white text-[11px] font-bold rounded-xl shadow-md transition-all hover:scale-[1.01] flex justify-center items-center gap-1.5 disabled:opacity-50"
+            >
+              <span>📲</span>
+              {sending ? t('ai.alertSending') : t('ai.alertAction')}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                openComposer({
+                  titulo: `Diagnóstico Copiloto IA — ${plantaLabel || planta || 'Regional CNN'}`,
+                  mensagem: `🤖 *SÍNTESE COPILOTO IA — DATAELYTICS ELIS*\n\n${cleanText.trim()}`,
+                  plantaNome: plantaLabel || planta,
+                  dataRef: date,
+                  tipo: 'atrasado',
+                })
+              }
+              className="py-2.5 px-3 text-[11px] font-bold rounded-xl transition-all hover:scale-[1.01] flex justify-center items-center gap-1.5"
+              style={{
+                background: 'rgba(0, 155, 152, 0.16)',
+                color: 'var(--color-elis-teal)',
+                border: '1px solid rgba(0, 155, 152, 0.35)',
+              }}
+            >
+              <span>📣</span> {t('notif.notifyMgmtBtn')}
+            </button>
+          </div>
         )}
       </div>
     );
@@ -276,20 +320,20 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
     <>
       {isOpen && (
         <div
-          className="ai-chat-window fixed inset-x-2.5 bottom-16 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[420px] z-[70] flex flex-col overflow-hidden"
+          className="ai-chat-window fixed inset-x-2.5 bottom-4 sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[430px] z-[70] flex flex-col overflow-hidden"
           style={{
-            height: 'min(600px, calc(100dvh - 80px))',
-            maxHeight: 'calc(100vh - 80px)',
+            height: 'min(620px, calc(100dvh - 76px))',
+            maxHeight: 'calc(100vh - 76px)',
             background: 'var(--color-surface-1)',
             border: '1px solid rgba(0, 155, 152, 0.28)',
             boxShadow: '0 15px 50px rgba(0, 0, 0, 0.45), 0 0 20px rgba(0, 155, 152, 0.12)',
             borderRadius: '16px',
-            animation: 'slide-in-from-bottom 0.25s ease-out',
+            animation: 'slide-in-from-bottom 0.22s ease-out',
           }}
         >
           {/* Header */}
           <div
-            className="ai-chat-header flex justify-between items-center px-3.5 sm:px-5 py-3 sm:py-3.5 border-b shrink-0 gap-2"
+            className="ai-chat-header flex justify-between items-center px-3.5 sm:px-5 py-3 border-b shrink-0 gap-2"
             style={{
               background: 'linear-gradient(90deg, var(--color-surface-2), var(--color-surface-1))',
               borderColor: 'var(--border-subtle)',
@@ -302,7 +346,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
                   className="text-[9px] px-2 py-0.5 rounded-full font-bold"
                   style={{ background: 'rgba(0,155,152,0.16)', color: 'var(--color-elis-teal-light)' }}
                 >
-                  {t('ai.canonical')}
+                  ⚡ {t('ai.canonical')}
                 </span>
               </h2>
               <p className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--color-text-muted)' }}>
@@ -311,7 +355,8 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
             </div>
             <div className="flex items-center gap-1">
               <button
-                onClick={loadInitialAnalysis}
+                type="button"
+                onClick={() => loadInitialAnalysis(true)}
                 disabled={loading}
                 className="w-8 h-8 rounded-lg flex items-center justify-center text-xs transition-colors hover:bg-white/10"
                 style={{ color: 'var(--color-text-muted)' }}
@@ -320,6 +365,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
                 ↻
               </button>
               <button
+                type="button"
                 onClick={() => setIsOpen(false)}
                 className="w-8 h-8 rounded-lg flex items-center justify-center transition-colors hover:bg-red-500/10 hover:text-red-400"
                 style={{ color: 'var(--color-text-muted)' }}
@@ -331,7 +377,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-0">
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4 min-h-0">
             {messages.map((msg, idx) => (
               <div
                 key={idx}
@@ -349,7 +395,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
                 </span>
 
                 <div
-                  className={`max-w-[92%] ${
+                  className={`max-w-[94%] ${
                     msg.role === 'user' ? 'p-3 rounded-2xl rounded-tr-sm shadow-md' : 'w-full'
                   }`}
                   style={
@@ -369,12 +415,12 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
                   🤖 {t('ai.assistant')}
                 </span>
                 <div
-                  className="flex items-center gap-2 p-4 rounded-2xl rounded-tl-sm w-3/4 shadow-md"
+                  className="flex items-center gap-2 p-3.5 rounded-2xl rounded-tl-sm w-2/3 shadow-md"
                   style={{ background: 'var(--color-surface-2)', border: '1px solid var(--border-subtle)' }}
                 >
                   <div className="w-2 h-2 bg-[#00C9C5] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                  <div className="w-2 h-2 bg-[#00C9C5] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                  <div className="w-2 h-2 bg-[#00C9C5] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                  <div className="w-2 h-2 bg-[#00C9C5] rounded-full animate-bounce" style={{ animationDelay: '120ms' }} />
+                  <div className="w-2 h-2 bg-[#00C9C5] rounded-full animate-bounce" style={{ animationDelay: '240ms' }} />
                 </div>
               </div>
             )}
@@ -389,6 +435,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
             {QUICK_PROMPTS.map(item => (
               <button
                 key={item.label}
+                type="button"
                 disabled={loading}
                 onClick={() => askQuestion(t(item.prompt))}
                 className="whitespace-nowrap px-3 py-1.5 rounded-full text-[10px] font-semibold transition-all hover:scale-105 disabled:opacity-50"
@@ -404,14 +451,14 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
           </div>
 
           {/* Input Footer */}
-          <div className="ai-chat-footer px-4 pb-3 pt-2 shrink-0" style={{ background: 'var(--color-surface-1)' }}>
+          <div className="ai-chat-footer px-3.5 sm:px-4 pb-3 pt-2 shrink-0" style={{ background: 'var(--color-surface-1)' }}>
             <form onSubmit={handleSend} className="relative">
               <input
                 type="text"
                 value={inputValue}
                 onChange={e => setInputValue(e.target.value)}
                 placeholder={t('ai.askPlaceholder')}
-                className="ai-chat-input w-full text-xs sm:text-sm rounded-full pl-4 pr-12 py-2.5 focus:outline-none transition-colors"
+                className="ai-chat-input w-full text-xs sm:text-sm rounded-full pl-4 pr-11 py-2.5 focus:outline-none transition-colors"
                 style={{
                   background: 'var(--color-surface-2)',
                   border: '1px solid var(--border-subtle)',

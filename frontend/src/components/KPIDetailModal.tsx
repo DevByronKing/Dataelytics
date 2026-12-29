@@ -373,9 +373,9 @@ function EficienciaContent({
           label="Eficiência Oficial"
           color={!hasEf ? 'var(--color-text-muted)' : metaOk ? 'var(--color-status-ok)' : 'var(--color-status-danger)'}
         />
-        <SummaryItem value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} label="Entrada" />
-        <SummaryItem value={`${(resumo.saida_total / 1000).toFixed(1)}t`} label="Saída" color="var(--color-elis-teal)" />
-        <SummaryItem value={`${(gap / 1000).toFixed(1)}t`} label="Saldo Planta" color="var(--color-status-warning)" />
+        <SummaryItem value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} label="Recebido Sujo" />
+        <SummaryItem value={`${(resumo.saida_total / 1000).toFixed(1)}t`} label="Expedido Limpo" color="var(--color-elis-teal)" />
+        <SummaryItem value={`${(gap / 1000).toFixed(1)}t`} label="Em Processo" color="var(--color-status-warning)" />
       </div>
 
       <div
@@ -390,21 +390,21 @@ function EficienciaContent({
         }}
       >
         {!hasEf ? (
-          <>Sem apontamentos de entrada em producao_diaria para esta data/planta.</>
+          <>Sem apontamentos de entrada suja em producao_diaria para esta data/planta.</>
         ) : metaOk ? (
           <>
-            ✅ Eficiência oficial <strong>{efLabel}</strong> acima da meta (≥94%).
+            ✅ Eficiência oficial <strong>{efLabel}</strong> acima da meta (≥94% — Roupa Limpa Expedida ÷ Roupa Suja Recebida).
           </>
         ) : (
           <>
             ⚠️ Eficiência oficial <strong>{efLabel}</strong> abaixo da meta (94%). Faltam{' '}
-            <strong>{Math.ceil(Math.max(0, resumo.entrada_total * 0.94 - resumo.saida_total)).toLocaleString('pt-BR')} kg</strong> expedidos.
+            <strong>{Math.ceil(Math.max(0, resumo.entrada_total * 0.94 - resumo.saida_total)).toLocaleString('pt-BR')} kg</strong> limpos expedidos.
           </>
         )}
       </div>
 
       <h4 style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary)', marginBottom: '0.5rem' }}>
-        📦 Eficiência Real por Cliente (Saída ÷ Entrada)
+        📦 Eficiência por Cliente (Roupa Limpa Expedida ÷ Roupa Suja Recebida)
       </h4>
 
       {porCliente.length > 0 && (
@@ -435,8 +435,8 @@ function EficienciaContent({
                     </span>
                   </div>
                   <div className="flex justify-between text-[11px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                    <span>Entrada: {c.entrada_real.toLocaleString('pt-BR')} kg</span>
-                    <span>Saída: {c.saida_real.toLocaleString('pt-BR')} kg</span>
+                    <span>Sujo: {c.entrada_real.toLocaleString('pt-BR')} kg</span>
+                    <span>Limpo: {c.saida_real.toLocaleString('pt-BR')} kg</span>
                   </div>
                   {hasClientEf && (
                     <div className="progress-track" style={{ height: '8px' }}>
@@ -460,8 +460,8 @@ function EficienciaContent({
               <thead>
                 <tr>
                   <th>Cliente</th>
-                  <th>Entrada Real (kg)</th>
-                  <th>Saída Real (kg)</th>
+                  <th>Recebido Sujo (kg)</th>
+                  <th>Expedido Limpo (kg)</th>
                   <th>Eficiência</th>
                 </tr>
               </thead>

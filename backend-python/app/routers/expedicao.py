@@ -18,6 +18,7 @@ from app.core.metrics_engine import (
     enrich_expedicoes_with_d1,
     evaluate_expedicoes,
     fetch_all_rows,
+    invalidate_operational_cache,
     is_mock_expedicao_row,
     normalize_planta,
     normalize_target_date,
@@ -808,6 +809,7 @@ async def criar_expedicao(
         except Exception as e:
             logger.warning("Falha ao logar rota avulsa: %s", e)
 
+    invalidate_operational_cache()
     return {"success": True, "data": created}
 
 
@@ -895,6 +897,7 @@ def _executar_baixa_expedicao(
         except Exception as e:
             logger.error("Failed to log completion alert: %s", e)
 
+        invalidate_operational_cache()
         return exp, False
 
 
@@ -934,6 +937,7 @@ async def checkin_motorista(id: UUID, body: MotoristaCheckin = None):
         sb.table("expedicao_diaria").update(
             {"observacoes": nova_obs, "updated_at": now_iso()}
         ).eq("id", str(id)).execute()
+        invalidate_operational_cache()
 
     try:
         sb.table("alertas_log").insert(
@@ -995,6 +999,7 @@ async def atualizar_expedicao(
     if not resp.data:
         raise HTTPException(404, "Expedição não encontrada")
 
+    invalidate_operational_cache()
     return {"success": True, "data": resp.data[0]}
 
 
@@ -1011,4 +1016,6 @@ async def deletar_expedicao(
         raise HTTPException(404, "Expedição não encontrada")
 
     sb.table("expedicao_diaria").delete().eq("id", str(id)).execute()
+    invalidate_operational_cache()
     return {"success": True, "message": "Expedição removida"}
+

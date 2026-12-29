@@ -537,8 +537,8 @@ export default function TVMode() {
         {!isTVLoading && activePanel === 'producao' && (
           <div className="flex-1 flex flex-col justify-center max-w-7xl mx-auto w-full" style={{ animation: 'var(--animate-zoom-in)' }}>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6 lg:gap-10 mb-6 sm:mb-12">
-              <TVKpi label="VOLUME DE ENTRADA" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
-              <TVKpi label="VOLUME DE SAÍDA" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
+              <TVKpi label="RECEBIDO SUJO (ENTRADA)" value={`${(resumo.entrada_total / 1000).toFixed(1)}t`} color="var(--color-status-info)" />
+              <TVKpi label="EXPEDIDO LIMPO (SAÍDA)" value={`${(resumo.saida_total / 1000).toFixed(1)}t`} color="var(--color-elis-teal)" />
               <TVKpi label="EFICIÊNCIA OFICIAL" value={efLabel} color={efColor} />
             </div>
 
@@ -606,7 +606,7 @@ export default function TVMode() {
                   <span className="sm:order-3">100%</span>
                 </div>
                 <span className="text-[11px] sm:text-base font-normal text-center sm:order-2">
-                  Fonte canônica unificada: (Saída ÷ Entrada) × 100
+                  Fórmula oficial: (Roupa Limpa Expedida ÷ Roupa Suja Recebida) × 100
                 </span>
               </div>
             </div>
