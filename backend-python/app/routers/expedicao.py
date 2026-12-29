@@ -727,7 +727,7 @@ async def broadcast_atrasos(
 
     planta_label = planta_norm or "Consolidado CNN"
     resumo_msg = (
-        f"🤖 *CONTINGÊNCIA COPILOTO IA — DATAELYTICS ELIS*\n"
+        f"🤖 *CONTINGÊNCIA COPILOTO IA — ELIS SYNC*\n"
         f"Protocolo: `{protocolo}` • Planta {planta_label} • Ref.: {today} ({ts_brt.strftime('%H:%M')} BRT)\n\n"
         + (
             f"🚨 *{len(atrasados)} expedição(ões) em atraso crítico:*\n" + "\n".join(linhas_clientes) + extra_note

@@ -7,7 +7,7 @@ export const LANGS: { code: Lang; label: string; flag: string; locale: string }[
 ]
 
 const pt = {
-  'app.docTitle': 'Datalytics Elis | Produção & Expedição',
+  'app.docTitle': 'Elis Sync | Produção & Expedição',
 
   // ─── Loading ───
   'loading.step1': 'Inicializando módulos de IA',
@@ -19,7 +19,7 @@ const pt = {
   'loading.secure': 'Conexão segura',
 
   // ─── Login: brand panel ───
-  'login.welcome': 'Bem-vindo ao Datalytics!',
+  'login.welcome': 'Bem-vindo ao Elis Sync!',
   'login.welcomeSub': 'Produção e Expedição em tempo real, com IA preditiva para toda a operação.',
   'login.feat1': 'Segurança avançada!',
   'login.feat2': 'Acesso e monitoramento 24/7',
@@ -93,7 +93,7 @@ const pt = {
   'layout.role.comum': 'Colaborador',
 
   // ─── Home ───
-  'home.welcome': 'Bem-vindo ao Datalytics',
+  'home.welcome': 'Bem-vindo ao Elis Sync',
   'home.welcomeSub': 'O portal inteligente de Produção e Expedição da Elis',
   'home.hello': 'Olá',
   'home.headline1': 'Não mostramos apenas o que está acontecendo.',
@@ -229,7 +229,7 @@ const pt = {
   'ai.quickEfficiency': '⚡ Eficiência Oficial',
   'ai.quickEfficiencyPrompt': 'Qual a Eficiência da Planta oficial para a data e planta selecionadas? Explique o peso recebido sujo vs limpo expedido.',
   'ai.quickSystem': '🏛️ Regras & COALA',
-  'ai.quickSystemPrompt': 'Como funciona a arquitetura do Dataelytics, as regras das Sprints 01 e 02 e a independência total do banco de dados do COALA?',
+  'ai.quickSystemPrompt': 'Como funciona a arquitetura do Elis Sync, as regras das Sprints 01 e 02 e a independência total do banco de dados do COALA?',
   'ai.quickClients': '🏥 Gargalos & Clientes',
   'ai.quickClientsPrompt': 'Quais são os clientes críticos hoje e o ranking de atrasos dos últimos 30 dias?',
   'ai.quickD1': '📉 Passivo D-1',
@@ -289,7 +289,7 @@ const pt = {
   'exp.complementaryVolume': 'Volume Complementar (kg)',
   'exp.departureWindow': 'Janela de Saída (BRT)',
   'exp.extraReason': 'Motivo da Viagem Extra',
-  'exp.logisticsRecommendation': 'Recomendação do Motor Logístico Datalytics',
+  'exp.logisticsRecommendation': 'Recomendação do Motor Logístico Elis Sync',
   'exp.optimizedVehicle': 'Veículo Otimizado',
   'exp.hiddenCostImpact': 'Impacto Custo Oculto',
   'exp.programming': 'Programando...',
@@ -320,7 +320,7 @@ const pt = {
   'exp.detectedOverdue': 'Detectamos',
   'exp.loadsAt': 'carga(s) com janela vencida na unidade',
   'exp.supplyRisk': 'Risco de ruptura de enxoval hospitalar/hoteleiro.',
-  'exp.triggeredByRules': 'Acionado via Motor de Regras Datalytics',
+  'exp.triggeredByRules': 'Acionado via Motor de Regras Elis Sync',
   'exp.slaAlertTitle': 'Alerta de Risco de SLA',
   'exp.d1RuleBroken': 'Quebra da Regra D-1 (<94%)',
   'exp.window': 'Janela',
@@ -426,7 +426,7 @@ const pt = {
 export type TKey = keyof typeof pt
 
 const en: Record<TKey, string> = {
-  'app.docTitle': 'Datalytics Elis | Production & Shipping',
+  'app.docTitle': 'Elis Sync | Production & Shipping',
 
   'loading.step1': 'Initializing AI modules',
   'loading.step2': 'Connecting to database',
@@ -436,7 +436,7 @@ const en: Record<TKey, string> = {
   'loading.tagline': 'Intelligent Operations System',
   'loading.secure': 'Secure connection',
 
-  'login.welcome': 'Welcome to Datalytics!',
+  'login.welcome': 'Welcome to Elis Sync!',
   'login.welcomeSub': 'Real-time Production and Shipping, with predictive AI for the whole operation.',
   'login.feat1': 'Advanced security!',
   'login.feat2': '24/7 access & monitoring',
@@ -507,7 +507,7 @@ const en: Record<TKey, string> = {
   'layout.role.expedidor': 'Shipper',
   'layout.role.comum': 'Employee',
 
-  'home.welcome': 'Welcome to Datalytics',
+  'home.welcome': 'Welcome to Elis Sync',
   'home.welcomeSub': "Elis' intelligent portal for Production and Shipping",
   'home.hello': 'Hello',
   'home.headline1': "We don't just show what is happening.",
@@ -642,7 +642,7 @@ const en: Record<TKey, string> = {
   'ai.quickEfficiency': '⚡ Official Efficiency',
   'ai.quickEfficiencyPrompt': 'What is the official Plant Efficiency for the selected date and plant? Explain soiled input vs clean shipped weight.',
   'ai.quickSystem': '🏛️ Rules & COALA',
-  'ai.quickSystemPrompt': 'How does the Dataelytics architecture work, including Sprint 01/02 rules and complete independence from the COALA database?',
+  'ai.quickSystemPrompt': 'How does the Elis Sync architecture work, including Sprint 01/02 rules and complete independence from the COALA database?',
   'ai.quickClients': '🏥 Bottlenecks & Clients',
   'ai.quickClientsPrompt': 'Which clients are critical today and what is the 30-day delay ranking?',
   'ai.quickD1': '📉 Previous-day balance',
@@ -702,7 +702,7 @@ const en: Record<TKey, string> = {
   'exp.complementaryVolume': 'Additional Volume (kg)',
   'exp.departureWindow': 'Departure Window (BRT)',
   'exp.extraReason': 'Reason for Extra Trip',
-  'exp.logisticsRecommendation': 'Datalytics Logistics Engine Recommendation',
+  'exp.logisticsRecommendation': 'Elis Sync Logistics Engine Recommendation',
   'exp.optimizedVehicle': 'Optimized Vehicle',
   'exp.hiddenCostImpact': 'Hidden Cost Impact',
   'exp.programming': 'Scheduling...',
@@ -733,7 +733,7 @@ const en: Record<TKey, string> = {
   'exp.detectedOverdue': 'We detected',
   'exp.loadsAt': 'shipment(s) with an expired window at plant',
   'exp.supplyRisk': 'Risk of hospital or hotel linen supply disruption.',
-  'exp.triggeredByRules': 'Triggered by the Datalytics Rules Engine',
+  'exp.triggeredByRules': 'Triggered by the Elis Sync Rules Engine',
   'exp.slaAlertTitle': 'SLA Risk Alert',
   'exp.d1RuleBroken': 'D-1 Rule Violation (<94%)',
   'exp.window': 'Window',
@@ -837,7 +837,7 @@ const en: Record<TKey, string> = {
 }
 
 const fr: Record<TKey, string> = {
-  'app.docTitle': 'Datalytics Elis | Production & Expédition',
+  'app.docTitle': 'Elis Sync | Production & Expédition',
 
   'loading.step1': "Initialisation des modules d'IA",
   'loading.step2': 'Connexion à la base de données',
@@ -847,7 +847,7 @@ const fr: Record<TKey, string> = {
   'loading.tagline': 'Système Intelligent des Opérations',
   'loading.secure': 'Connexion sécurisée',
 
-  'login.welcome': 'Bienvenue sur Datalytics !',
+  'login.welcome': 'Bienvenue sur Elis Sync !',
   'login.welcomeSub': "Production et Expédition en temps réel, avec une IA prédictive pour toute l'opération.",
   'login.feat1': 'Sécurité avancée !',
   'login.feat2': 'Accès et suivi 24h/24 et 7j/7',
@@ -918,7 +918,7 @@ const fr: Record<TKey, string> = {
   'layout.role.expedidor': 'Expéditeur',
   'layout.role.comum': 'Collaborateur',
 
-  'home.welcome': 'Bienvenue sur Datalytics',
+  'home.welcome': 'Bienvenue sur Elis Sync',
   'home.welcomeSub': "Le portail intelligent de Production et d'Expédition d'Elis",
   'home.hello': 'Bonjour',
   'home.headline1': 'Nous ne montrons pas seulement ce qui se passe.',
@@ -1053,7 +1053,7 @@ const fr: Record<TKey, string> = {
   'ai.quickEfficiency': '⚡ Efficacité officielle',
   'ai.quickEfficiencyPrompt': "Quelle est l'efficacité officielle de l'usine pour la date et l'usine sélectionnées ? Expliquez le poids de linge sale reçu vs propre expédié.",
   'ai.quickSystem': '🏛️ Règles & COALA',
-  'ai.quickSystemPrompt': "Comment fonctionne l'architecture de Dataelytics, les règles des Sprints 01/02 et l'indépendance totale de la base COALA ?",
+  'ai.quickSystemPrompt': "Comment fonctionne l'architecture de Elis Sync, les règles des Sprints 01/02 et l'indépendance totale de la base COALA ?",
   'ai.quickClients': '🏥 Goulots & Clients',
   'ai.quickClientsPrompt': 'Quels sont les clients critiques aujourd’hui et le classement des retards sur 30 jours ?',
   'ai.quickD1': '📉 Solde de la veille',
@@ -1113,7 +1113,7 @@ const fr: Record<TKey, string> = {
   'exp.complementaryVolume': 'Volume complémentaire (kg)',
   'exp.departureWindow': 'Créneau de départ (BRT)',
   'exp.extraReason': 'Motif du trajet supplémentaire',
-  'exp.logisticsRecommendation': 'Recommandation du moteur logistique Datalytics',
+  'exp.logisticsRecommendation': 'Recommandation du moteur logistique Elis Sync',
   'exp.optimizedVehicle': 'Véhicule optimisé',
   'exp.hiddenCostImpact': 'Impact sur le coût caché',
   'exp.programming': 'Programmation...',
@@ -1144,7 +1144,7 @@ const fr: Record<TKey, string> = {
   'exp.detectedOverdue': 'Nous avons détecté',
   'exp.loadsAt': 'expédition(s) avec un créneau dépassé dans l’usine',
   'exp.supplyRisk': 'Risque de rupture de linge hospitalier ou hôtelier.',
-  'exp.triggeredByRules': 'Déclenché par le moteur de règles Datalytics',
+  'exp.triggeredByRules': 'Déclenché par le moteur de règles Elis Sync',
   'exp.slaAlertTitle': 'Alerte risque SLA',
   'exp.d1RuleBroken': 'Violation de la règle J-1 (<94 %)',
   'exp.window': 'Créneau',

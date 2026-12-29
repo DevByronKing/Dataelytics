@@ -45,7 +45,7 @@ const LoadingScreen: React.FC = () => {
         </div>
 
         <h1 className="ls-title">
-          Data<span>lytics</span>
+          Elis <span>Sync</span>
         </h1>
         <p className="ls-tagline">{t('loading.tagline')}</p>
 

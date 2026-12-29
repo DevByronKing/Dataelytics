@@ -50,7 +50,7 @@ export function useOmnichannel() {
 }
 
 const CANAL_LABELS: Record<string, string> = {
-  central_alertas_datalytics: '🔔 Central Auditável Dataelytics',
+  central_alertas_datalytics: '🔔 Central Auditável Elis Sync',
   microsoft_teams: '🟣 Microsoft Teams Webhook',
   whatsapp_webhook: '🟢 WhatsApp Cloud Business',
   whatsapp_bridge: '📱 Ponte WhatsApp Direta',
@@ -149,11 +149,11 @@ export function OmnichannelProvider({ children }: { children: React.ReactNode })
     setComposerPhone(preset?.destinatario || '')
     setComposerMensagem(
       preset?.mensagem ||
-        `📣 *COMUNICADO À GESTÃO — DATAELYTICS ELIS*\n` +
+        `📣 *COMUNICADO À GESTÃO — ELIS SYNC*\n` +
           `📍 *Unidade:* ${plantaLabel} • *Ref.:* ${dataLabel}\n` +
           `👔 *Destinatário:* ${grp.tag}\n\n` +
           `• Solicitação de acompanhamento prioritário dos indicadores de eficiência e janelas críticas de expedição na doca.\n\n` +
-          `_Protocolo auditado na Central Omnichannel Dataelytics_`
+          `_Protocolo auditado na Central Omnichannel Elis Sync_`
     )
     setComposerOpen(true)
   }, [])
@@ -228,7 +228,7 @@ export function OmnichannelProvider({ children }: { children: React.ReactNode })
 
   const buildMailtoUrl = () => {
     if (!receipt) return '#'
-    const subject = encodeURIComponent(`[Dataelytics Elis • ${receipt.protocolo}] ${receipt.titulo}`)
+    const subject = encodeURIComponent(`[Elis Sync • ${receipt.protocolo}] ${receipt.titulo}`)
     const cleanBody = encodeURIComponent(
       `${receipt.mensagem.replace(/\*/g, '').replace(/_/g, '')}\n\n---\nProtocolo Auditado: ${receipt.protocolo}\nData/Hora: ${receipt.timestamp} BRT\nResponsável: ${receipt.operador}`
     )
@@ -542,7 +542,7 @@ export function OmnichannelProvider({ children }: { children: React.ReactNode })
                   >
                     {formatWhatsAppPreview(receipt.mensagem)}
                     <div className="flex items-center justify-between mt-2 pt-1.5 border-t text-[10px] font-mono opacity-75" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <span>Dataelytics Elis Official Bot</span>
+                      <span>Elis Sync Official Bot</span>
                       <span className="flex items-center gap-1">
                         {receipt.timestamp.slice(-8, -3)} <strong style={{ color: '#38bdf8' }}>✓✓</strong>
                       </span>

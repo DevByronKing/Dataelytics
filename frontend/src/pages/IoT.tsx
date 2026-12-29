@@ -266,7 +266,7 @@ function MachineCard({
       `A máquina *${machine.name}* (${machine.id}) reportou evento crítico de disponibilidade.\n\n` +
       `📉 *OEE Simulado:* ${machine.oee.toFixed(1)}%\n` +
       `⚠️ *Status:* ${statusText}\n\n` +
-      `Acionamento auditado via Central Omnichannel Dataelytics para prevenir gargalo na expedição.\n` +
+      `Acionamento auditado via Central Omnichannel Elis Sync para prevenir gargalo na expedição.\n` +
       `_Nota: cenário demonstrativo Indústria 4.0 (aguarda integração CLP/MQTT)._`
 
     await onAlert({

@@ -118,7 +118,7 @@ export default function Producao() {
                   `📤 *Peso Expedido (Roupa Limpa Entregue):* ${resumo.saida_total.toLocaleString(locale)} kg\n` +
                   `⏳ *Saldo em Processamento na Planta:* ${resumo.pendente.toLocaleString(locale)} kg\n` +
                   `⚡ *Eficiência Oficial (Limpo ÷ Sujo):* *${efLabel}* (Meta: ≥ 94%)\n\n` +
-                  `_Fonte Canônica Unificada — Dataelytics Elis_`,
+                  `_Fonte Canônica Unificada — Elis Sync_`,
               })
             }
             className="px-3.5 py-2 rounded-lg text-xs font-bold text-white flex items-center gap-1.5 shadow-md transition-transform hover:scale-105 whitespace-nowrap"

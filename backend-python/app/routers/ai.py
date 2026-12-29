@@ -479,7 +479,7 @@ def _smart_answer(question: str, ctx: dict, plant_name: str | None = None) -> st
     # 4. COALA Independence & Technical Architecture
     if any(k in q_norm for k in ("coala", "arquitetura", "banco de dados", "supabase", "tecnologia", "stack", "desclassifica", "integracao")):
         return (
-            f"🏛️ **Arquitetura & Independência Total do COALA — Dataelytics Elis:**\n\n"
+            f"🏛️ **Arquitetura & Independência Total do COALA — Elis Sync:**\n\n"
             f"• **100% Independente do Banco COALA:** O sistema **não realiza nenhuma consulta direta nem conexão ao banco legado COALA**, cumprindo integralmente a regra obrigatória do Hackathon CNN TEAM.\n"
             f"• **Stack Cloud-Native:** Backend em **Python 3.12 (FastAPI)** com **Motor Canônico Único (`metrics_engine.py`)**, persistência própria em **Supabase PostgreSQL**, e Frontend em **React 19 + TypeScript + Tailwind** com deploy serverless.\n"
             f"• **Ingestão Desacoplada:** Alimentado por API REST própria, apontamentos operacionais em tempo real, baixa mobile via QR Code e importação/exportação estruturada `.xlsx`."
@@ -489,14 +489,14 @@ def _smart_answer(question: str, ctx: dict, plant_name: str | None = None) -> st
     if any(k in q_norm for k in ("regional", "plantas", "unidades", "escalab", "escalavel", "ananindeua", "multi-planta", "multiplanta")):
         return (
             f"🌎 **Escalabilidade Regional CNN — 15 Plantas Prontas:**\n\n"
-            f"O Dataelytics já opera com **arquitetura multi-planta nativa** (`filtro por planta + visão consolidada`), pronto para rollout imediato a partir da planta piloto **Ananindeua (PA)** para todas as **15 unidades da Regional CNN** (Belém, Fortaleza I/II, Maracanaú, Recife/Jaboatão, Paulista, Salvador, Lauro de Freitas, Camaçari, Natal, João Pessoa, Maceió, São Luís e Manaus).\n\n"
+            f"O Elis Sync já opera com **arquitetura multi-planta nativa** (`filtro por planta + visão consolidada`), pronto para rollout imediato a partir da planta piloto **Ananindeua (PA)** para todas as **15 unidades da Regional CNN** (Belém, Fortaleza I/II, Maracanaú, Recife/Jaboatão, Paulista, Salvador, Lauro de Freitas, Camaçari, Natal, João Pessoa, Maceió, São Luís e Manaus).\n\n"
             f"• **Filtro ativo agora:** Planta **{plant_label}** em **{ctx['today']}** | Eficiência: **{ef_label}** | Cargas: **{s['concluidos']}/{s['total']}**."
         )
 
     # 6. Hackathon Rules / Sprints / How the System Works
     if any(k in q_norm for k in ("sprint", "regra", "hackathon", "como funciona", "modulos", "abas", "sobre o sistema", "o que e o sistema", "funcionalidade")):
         return (
-            f"🚀 **Como o Dataelytics Atende 100% do Desafio CNN TEAM ({ctx['today']}):**\n\n"
+            f"🚀 **Como o Elis Sync Atende 100% do Desafio CNN TEAM ({ctx['today']}):**\n\n"
             f"• **Sprint 01 — Farol da Expedição:** Monitora clientes do dia, horários planejados, status padronizado (🟢 No prazo, 🟡 ≤30 min do limite, 🔴 Atrasado), alertas multicanal auditados e **Histórico Mensal** com filtro por mês e dia.\n"
             f"• **Sprint 02 — Eficiência da Produção:** Compara **Peso Recebido Sujo dos Clientes** vs. **Peso Limpo Expedido** (`Saída ÷ Entrada × 100`, farol 🟢 ≥ 94% / 🔴 < 94%) por planta, turno e cliente com barras de progresso.\n"
             f"• **Diferenciais Executivos:** Baixa mobile por **QR Code** (App Motorista idempotente), **Modo TV (`/tv`)**, **Estúdio Omnichannel de Notificação à Gestão**, **Rota Avulsa**, **Controle de Insumos** e **Copiloto IA** conectado à mesma fonte canônica (**{ef_label}** hoje)."
@@ -564,7 +564,7 @@ def _smart_answer(question: str, ctx: dict, plant_name: str | None = None) -> st
             f"*Estimativa paramétrica auditável calculada sobre {co['atrasos_30d']} ocorrência(s) única(s) de atraso e {co['rotas_avulsas_30d']} rota(s) avulsa(s) nos últimos 30 dias:*\n\n"
             f"• **Custo Oculto Mensal (Planta):** **R$ {co['total_mensal']:,.2f}/mês**\n"
             f"  └ Frete/Combustível Extra: **R$ {co['combustivel_extra']:,.2f}** | Horas Extras Doca: **R$ {co['horas_extras']:,.2f}**\n"
-            f"• **Economia Estimada com Dataelytics (1 Planta):** **R$ {co['economia_mensal_planta']:,.2f}/mês** (**R$ {co['economia_anual_planta']:,.2f}/ano**)\n"
+            f"• **Economia Estimada com Elis Sync (1 Planta):** **R$ {co['economia_mensal_planta']:,.2f}/mês** (**R$ {co['economia_anual_planta']:,.2f}/ano**)\n"
             f"• **Projeção Escalada Regional CNN (15 Plantas):** **R$ {co['economia_anual_regional_15_plantas']:,.2f}/ano**"
         )
 
@@ -702,7 +702,7 @@ def _smart_answer(question: str, ctx: dict, plant_name: str | None = None) -> st
     # 21. Help / Capabilities
     if any(k in q_norm for k in ("ajuda", "o que voce faz", "perguntar", "capaz", "comandos", "papel")):
         return (
-            f"🤖 **Copiloto Operacional Dataelytics Elis — Pronto para Responder Tudo:**\n\n"
+            f"🤖 **Copiloto Operacional Elis Sync — Pronto para Responder Tudo:**\n\n"
             f"Você pode me perguntar qualquer informação operacional ou técnica do sistema, incluindo:\n"
             f"• **Indicadores em tempo real ({ctx['today']}):** Eficiência da Planta (**{ef_label}**), peso sujo recebido, peso limpo expedido, turnos e tendência de 7 dias;\n"
             f"• **Cliente específico:** basta citar o nome do hospital, hotel ou indústria;\n"
@@ -792,10 +792,10 @@ async def chat(body: AIQuestion):
         else ""
     )
 
-    prompt = f"""Você é o Copiloto Executivo e Operacional do sistema Dataelytics Elis (Regional CNN).
+    prompt = f"""Você é o Copiloto Executivo e Operacional do sistema Elis Sync (Regional CNN).
 Responda em {response_language}, com segurança, clareza executiva e parágrafos curtos separados por linha em branco.
 
-CONHECIMENTO DO SISTEMA DATAELYTICS ELIS:
+CONHECIMENTO DO SISTEMA ELIS SYNC:
 - Arquitetura 100% independente do banco de dados do COALA (zero consultas ou conexão ao banco legado, cumprindo a regra obrigatória do Hackathon CNN TEAM). Stack: FastAPI (Python) + Motor Canônico Único + Supabase PostgreSQL + React/TypeScript, atualização automática a cada 1 minuto (60s).
 - Escalável para todas as 15 plantas da Regional CNN (piloto Ananindeua-PA, Belém, Fortaleza I/II, Maracanaú, Recife, Paulista, Salvador, Lauro de Freitas, Camaçari, Natal, João Pessoa, Maceió, São Luís e Manaus).
 - Sprint 01 (Farol da Expedição): status 🟢 No prazo (>30min), 🟡 Próximo do limite (≤30min), 🔴 Atrasado, ✅ Concluído; alertas visuais/sonoros, Estúdio Omnichannel de Notificação à Gestão (WhatsApp Business, Microsoft Teams, E-mail Executivo com protocolo auditado ELIS-YYYYMMDD e alerta de fim de turno às 18h BRT) e Histórico Mensal filtrável por mês e dia.

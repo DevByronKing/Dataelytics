@@ -125,7 +125,7 @@ export default function Estoque() {
           <button
             type="button"
             onClick={() => {
-              if (exportToExcel(filteredItens, 'estoque-datalytics.xlsx', 'Estoque')) {
+              if (exportToExcel(filteredItens, 'estoque-elis-sync.xlsx', 'Estoque')) {
                 toast.info('Planilha exportada', 'Posição de estoque salva em .xlsx.')
               } else {
                 toast.info('Nada para exportar', 'Não há itens correspondentes ao filtro atual.')

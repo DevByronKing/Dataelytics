@@ -130,8 +130,8 @@ export default function Login() {
               <img src={elisLogo} alt="Elis" />
             </div>
             <div className="lg-logo-text">
-              <small>ELIS</small>
-              <strong>Datalytics</strong>
+              <small>REGIONAL CNN</small>
+              <strong>Elis Sync</strong>
             </div>
           </div>
 

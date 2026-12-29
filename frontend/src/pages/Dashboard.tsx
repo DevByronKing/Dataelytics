@@ -129,7 +129,7 @@ export default function Dashboard() {
                     `📥 *Recebido Sujo:* ${numberFormat.format(resumo.entrada_total)} kg | 📤 *Expedido Limpo:* ${numberFormat.format(resumo.saida_total)} kg\n` +
                     `🚚 *Farol da Expedição:* ${stats.concluidos}/${stats.total} concluídas (${andamentoPct}) | 🔴 ${stats.atrasados} atraso(s) | 🟡 ${stats.proximos} próximo(s)\n` +
                     `💰 *Custo Oculto Estimado (30d):* ${currencyFormat.format(custoOculto.total_mensal)}\n\n` +
-                    `_Relatório gerado via Fonte Canônica — Dataelytics Elis_`,
+                    `_Relatório gerado via Fonte Canônica — Elis Sync_`,
                 })
               }
               className="px-3 py-1.5 rounded-full text-xs font-bold text-white flex items-center gap-1.5 shadow-md transition-transform hover:scale-105 whitespace-nowrap"
@@ -213,7 +213,7 @@ export default function Dashboard() {
                         `📉 *Saldo D-1:* ${debitoD1Kg.toLocaleString('pt-BR')} kg (~${debitoD1Pcs.toLocaleString('pt-BR')} peças est.)\n` +
                         `⚡ *Eficiência Oficial da Planta:* ${efLabel} (Meta: ≥ 94%)\n` +
                         `🔴 *Expedições em Atraso:* ${stats.atrasados}\n\n` +
-                        `_Dataelytics Elis • Fonte Canônica_`
+                        `_Elis Sync • Fonte Canônica_`
 
                       dispatchAlert({
                         titulo: `Alerta Passivo D-1 — ${selectedPlant.name}`,

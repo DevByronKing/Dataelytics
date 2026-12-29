@@ -37,7 +37,7 @@ from app.core.seed_data import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup / shutdown lifecycle — alimenta o sistema automaticamente via API FastAPI Python."""
-    logger.info("Dataelytics Elis API iniciando...")
+    logger.info("Elis Sync API iniciando...")
     init_supabase()
     local_db = is_using_local_db()
     logger.info("Banco conectado (modo=%s)", "local_sqlite" if local_db else "supabase")
@@ -74,7 +74,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Dataelytics Elis API",
+    title="Elis Sync API",
     description="Plataforma Inteligente de Produção, Expedição, Estoque e IA — Regional CNN",
     version="2.6.0",
     lifespan=lifespan,
@@ -163,7 +163,7 @@ app.include_router(auth.router, prefix="/api/auth", tags=["Autenticação"])
 async def root():
     return {
         "status": "ok",
-        "name": "Dataelytics Elis API",
+        "name": "Elis Sync API",
         "version": "2.6.0",
         "docs": "/docs",
     }
@@ -185,7 +185,7 @@ async def health():
     status = "ok" if db_status == "ok" else "degraded"
     return {
         "status": status,
-        "service": "Dataelytics Elis API",
+        "service": "Elis Sync API",
         "database": db_status,
         "mode": "local_sqlite" if is_using_local_db() else "supabase",
         "demo_seed_enabled": os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true",

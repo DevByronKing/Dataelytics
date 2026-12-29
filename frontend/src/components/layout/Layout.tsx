@@ -112,8 +112,8 @@ export default function Layout() {
             </div>
             {expanded && (
               <div className="min-w-0 leading-none">
-                <p className="text-[9px] font-bold tracking-[.32em] sb-sub">ELIS</p>
-                <h1 className="text-lg font-extrabold italic tracking-tight sb-title">Datalytics</h1>
+                <p className="text-[9px] font-bold tracking-[.24em] sb-sub">REGIONAL CNN</p>
+                <h1 className="text-lg font-extrabold italic tracking-tight sb-title">Elis Sync</h1>
               </div>
             )}
           </div>

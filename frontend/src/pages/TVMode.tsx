@@ -129,7 +129,7 @@ export default function TVMode() {
             </div>
             <div className="min-w-0">
               <h1 className="text-lg sm:text-2xl md:text-3xl font-extrabold tracking-tight m-0 truncate" style={{ color: 'var(--color-text-primary)' }}>
-                Dataelytics Elis
+                Elis Sync
               </h1>
               <p className="text-[10px] sm:text-sm mt-0.5 tracking-wide uppercase font-semibold truncate" style={{ color: 'var(--color-elis-teal)' }}>
                 {selectedPlant.name} ({selectedPlant.uf}) • Chão de Fábrica Ao Vivo

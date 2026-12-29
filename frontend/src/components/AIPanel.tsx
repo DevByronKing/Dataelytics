@@ -295,7 +295,7 @@ export const AIPanel: React.FC<AIPanelProps> = ({ date, planta, plantaLabel }) =
               onClick={() =>
                 openComposer({
                   titulo: `Diagnóstico Copiloto IA — ${plantaLabel || planta || 'Regional CNN'}`,
-                  mensagem: `🤖 *SÍNTESE COPILOTO IA — DATAELYTICS ELIS*\n\n${cleanText.trim()}`,
+                  mensagem: `🤖 *SÍNTESE COPILOTO IA — ELIS SYNC*\n\n${cleanText.trim()}`,
                   plantaNome: plantaLabel || planta,
                   dataRef: date,
                   tipo: 'atrasado',

@@ -225,7 +225,7 @@ export default function Expedicao() {
                   (atrasadosReais.length > 0
                     ? `\n🚨 *Prioridade Imediata:* ${atrasadosReais.slice(0, 4).map(e => `${e.cliente} (${e.horario_planejado?.slice(0, 5)})`).join(', ')}\n`
                     : '') +
-                  `\n_Central Omnichannel — Dataelytics Elis_`,
+                  `\n_Central Omnichannel — Elis Sync_`,
               })
             }
             className="justify-center px-3.5 py-2 rounded-lg text-xs font-bold text-white transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap shadow-md"
@@ -336,7 +336,7 @@ export default function Expedicao() {
                     .join('\n')
 
                   const text =
-                    `🚨 *${t('exp.criticalSlaTitle')} — DATALYTICS ELIS* 🚨\n\n` +
+                    `🚨 *${t('exp.criticalSlaTitle')} — ELIS SYNC* 🚨\n\n` +
                     `${t('exp.detectedOverdue')} *${atrasadosReais.length}* ${t('exp.loadsAt')} ${selectedPlant.name} (${selectedPlant.uf}):\n\n` +
                     `${lista}\n\n` +
                     `⚠️ ${t('exp.supplyRisk')}\n` +
@@ -493,7 +493,7 @@ export default function Expedicao() {
                             onClick={() => {
                               setOpenD1PopoverId(null)
                               const msg =
-                                `🚨 *DATALYTICS — ${t('exp.d1RuleBroken')}*\n\n` +
+                                `🚨 *ELIS SYNC — ${t('exp.d1RuleBroken')}*\n\n` +
                                 `📋 *${t('common.client')}:* ${exp.cliente}\n` +
                                 `⏰ *${t('exp.window')}:* ${exp.horario_planejado?.slice(0, 5)}\n` +
                                 `📦 ${t('exp.accumulatedDemand')}: *${Math.round(coletadoD1).toLocaleString(locale)} kg*\n` +
@@ -577,7 +577,7 @@ export default function Expedicao() {
                                     `📍 *Planta:* ${selectedPlant.name} (${selectedPlant.uf})\n` +
                                     `⏰ *Janela Contratual:* ${exp.horario_planejado?.slice(0, 5)} BRT\n` +
                                     `📦 *Volume Previsto:* ${(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg\n\n` +
-                                    `_Acionamento prioritário na doca — Dataelytics Elis_`,
+                                    `_Acionamento prioritário na doca — Elis Sync_`,
                                 })
                               }
                               className="px-3 py-2.5 rounded-xl text-xs font-bold shrink-0"
@@ -749,7 +749,7 @@ export default function Expedicao() {
                                           onClick={() => {
                                             setOpenD1PopoverId(null)
                                             const msg =
-                                              `🚨 *DATALYTICS — ${t('exp.d1RuleBroken')}*\n\n` +
+                                              `🚨 *ELIS SYNC — ${t('exp.d1RuleBroken')}*\n\n` +
                                               `📋 *${t('common.client')}:* ${exp.cliente}\n` +
                                               `⏰ *${t('exp.window')}:* ${exp.horario_planejado?.slice(0, 5)}\n` +
                                               `📦 ${t('exp.accumulatedDemand')}: *${Math.round(coletadoD1).toLocaleString(locale)} kg*\n` +
@@ -828,7 +828,7 @@ export default function Expedicao() {
                                             `📍 *Planta:* ${selectedPlant.name} (${selectedPlant.uf})\n` +
                                             `⏰ *Janela Contratual:* ${exp.horario_planejado?.slice(0, 5)} BRT\n` +
                                             `📦 *Volume Previsto:* ${(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg\n\n` +
-                                            `_Acionamento prioritário na doca — Dataelytics Elis_`,
+                                            `_Acionamento prioritário na doca — Elis Sync_`,
                                         })
                                       }
                                       className="text-xs px-2 py-1.5 rounded-lg font-bold transition-all hover:scale-105"

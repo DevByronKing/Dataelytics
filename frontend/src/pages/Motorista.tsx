@@ -137,7 +137,7 @@ export default function Motorista() {
       <div className="w-full sm:max-w-[440px] flex-1 sm:flex-initial sm:min-h-[700px] bg-white rounded-t-3xl sm:rounded-[2.2rem] overflow-hidden shadow-2xl relative border-0 sm:border-[6px] sm:border-slate-800 flex flex-col">
         <div className="text-white p-5 sm:p-6 pt-6 sm:pt-8 rounded-b-3xl shadow-md" style={{ backgroundColor: '#009B98' }}>
           <div className="flex justify-between items-center mb-2">
-            <h1 className="text-xl font-bold m-0">Elis Driver App</h1>
+            <h1 className="text-xl font-bold m-0">Elis Sync • Driver App</h1>
             <span className="text-[10px] font-mono bg-white/20 px-2.5 py-1 rounded-full font-bold">
               {effectiveDate || 'Hoje'}
             </span>
