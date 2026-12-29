@@ -7,6 +7,7 @@ from datetime import datetime, time as dt_time, timedelta
 import openpyxl
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query
 
+from app.core.metrics_engine import invalidate_operational_cache
 from app.core.status_engine import calcular_status
 from app.core.supabase_client import get_supabase
 from app.core.timezone import now_brt, today_brt, today_iso
@@ -154,6 +155,7 @@ async def importar_excel(
         except Exception:
             pass
 
+        invalidate_operational_cache()
         return {
             "success": True,
             "message": f"{len(payloads)} expedições importadas com sucesso de {file.filename}",
@@ -256,6 +258,7 @@ async def importar_excel_producao(
             raise HTTPException(400, "Nenhum registro válido encontrado (tipo deve ser entrada ou saida).")
 
         sb.table("producao_diaria").insert(payloads).execute()
+        invalidate_operational_cache()
 
         return {
             "success": True,
@@ -411,6 +414,7 @@ async def mock_coala_data(
     except Exception:
         pass
 
+    invalidate_operational_cache()
     return {
         "success": True,
         "message": f"Lote demonstrativo gravado com origem='mock': {len(expedicoes)} expedições (isolado dos KPIs reais).",
@@ -499,8 +503,10 @@ async def mock_historico_data(user: dict = Depends(require_operacional)):
     if expedicoes:
         sb.table("expedicao_diaria").insert(expedicoes).execute()
 
+    invalidate_operational_cache()
     return {
         "success": True,
         "message": "Histórico demonstrativo gravado com origem='mock' (isolado dos KPIs reais).",
         "data": {"origem": "mock", "producoes": len(producoes), "expedicoes": len(expedicoes)},
     }
+

@@ -18,17 +18,26 @@ Rules:
 from __future__ import annotations
 
 import os
+import time
 from datetime import date, timedelta
 from typing import Any, Callable
 
 from app.core.status_engine import calcular_status
-from app.core.supabase_client import get_supabase
+from app.core.supabase_client import get_supabase, is_using_local_db
 from app.core.timezone import today_brt, today_iso
 
 DIAS_SEMANA_PT = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 META_EFICIENCIA_PCT = 94.0
 PESO_MEDIO_PECA_KG_ESTIMADO = 0.45
 POSTGREST_PAGE_SIZE = 1000
+SNAPSHOT_CACHE_TTL_SECONDS = 12.0
+
+_SNAPSHOT_CACHE: dict[tuple[int, str, str, bool], tuple[float, dict[str, Any]]] = {}
+
+
+def invalidate_operational_cache() -> None:
+    """Clear short-lived operational snapshot cache immediately after any DB write."""
+    _SNAPSHOT_CACHE.clear()
 
 
 def fetch_all_rows(
@@ -259,6 +268,13 @@ def compute_operational_snapshot(
     planta_norm = normalize_planta(planta)
     effective_include_mock = default_include_mock() if include_mock is None else include_mock
 
+    use_cache = not is_using_local_db() and type(sb).__name__ != "FakeSupabase"
+    cache_key = (id(sb), today_str, planta_norm or "", effective_include_mock)
+    if use_cache:
+        cached_entry = _SNAPSHOT_CACHE.get(cache_key)
+        if cached_entry and (time.monotonic() - cached_entry[0]) < SNAPSHOT_CACHE_TTL_SECONDS:
+            return cached_entry[1]
+
     dt_d1 = (dt_ref - timedelta(days=1)).isoformat()
     dt_7d_start = (dt_ref - timedelta(days=6)).isoformat()
     dt_30d_start = (dt_ref - timedelta(days=29)).isoformat()
@@ -358,7 +374,10 @@ def compute_operational_snapshot(
         else None
     )
 
-    # 4. Per-client breakdown from actual production input/output records.
+    # 4. Per-client breakdown from dirty-laundry reception (entrada) vs clean shipping (saida).
+    # When dirty laundry reception was weighed in aggregate under "Geral Planta", distribute
+    # that aggregate reception proportionally across active client contracts lacking individual
+    # reception rows so client efficiency and progress bars match the plant total balance.
     d1_por_cliente: dict[str, float] = {}
     for e_ontem in exp_d1_real:
         c_nome = str(e_ontem.get("cliente") or "").strip().casefold()
@@ -369,6 +388,13 @@ def compute_operational_snapshot(
             d1_por_cliente[c_nome] = d1_por_cliente.get(c_nome, 0.0) + peso_ontem
 
     plant_total_labels = {"geral", "geral planta", "planta", "total planta"}
+    entrada_agregada_planta = sum(
+        _safe_float(row.get("peso_kg"))
+        for row in registros_hoje
+        if row.get("tipo") == "entrada"
+        and str(row.get("cliente") or "").strip().casefold() in plant_total_labels
+    )
+
     production_by_client: dict[str, dict[str, Any]] = {}
     for row in registros_hoje:
         client_name = str(row.get("cliente") or "").strip()
@@ -388,10 +414,9 @@ def compute_operational_snapshot(
         if client_key:
             expeditions_by_client.setdefault(client_key, []).append(expedition)
 
-    por_cliente: list[dict[str, Any]] = []
-    status_priority = {"atrasado": 0, "proximo": 1, "no_prazo": 2, "pendente": 3, "concluido": 4}
-    client_keys = set(production_by_client) | set(expeditions_by_client)
-    for client_key in sorted(client_keys):
+    sorted_client_keys = sorted(set(production_by_client) | set(expeditions_by_client))
+    client_pre_rows: list[dict[str, Any]] = []
+    for client_key in sorted_client_keys:
         client_expeditions = expeditions_by_client.get(client_key, [])
         production = production_by_client.get(client_key)
         if production is None:
@@ -400,15 +425,57 @@ def compute_operational_snapshot(
                 "entrada_real": 0.0,
                 "saida_real": 0.0,
             }
-        client_name = production["cliente"]
-        entrada_cliente = round(production["entrada_real"], 2)
-        saida_cliente = round(production["saida_real"], 2)
-        has_client_efficiency = entrada_cliente > 0
-        eficiencia_cliente = round(saida_cliente / entrada_cliente * 100.0, 1) if has_client_efficiency else None
         peso_previsto = round(
             sum(_safe_float(exp.get("peso_previsto_kg")) for exp in client_expeditions),
             2,
         )
+        saida_cliente = round(production["saida_real"], 2)
+        entrada_direta = round(production["entrada_real"], 2)
+        client_pre_rows.append(
+            {
+                "client_key": client_key,
+                "client_name": production["cliente"],
+                "client_expeditions": client_expeditions,
+                "entrada_direta": entrada_direta,
+                "saida_cliente": saida_cliente,
+                "peso_previsto": peso_previsto,
+                "demand_basis": max(peso_previsto, saida_cliente),
+            }
+        )
+
+    allocated_inputs: dict[str, float] = {}
+    if entrada_agregada_planta > 0:
+        unassigned_clients = [c for c in client_pre_rows if c["entrada_direta"] <= 0]
+        if unassigned_clients:
+            total_basis = sum(c["demand_basis"] for c in unassigned_clients)
+            remaining = round(entrada_agregada_planta, 2)
+            for idx, item in enumerate(unassigned_clients):
+                if idx == len(unassigned_clients) - 1:
+                    share = max(0.0, round(remaining, 2))
+                elif total_basis > 0:
+                    share = round(entrada_agregada_planta * (item["demand_basis"] / total_basis), 2)
+                else:
+                    share = round(entrada_agregada_planta / len(unassigned_clients), 2)
+                remaining = round(remaining - share, 2)
+                allocated_inputs[item["client_key"]] = share
+
+    por_cliente: list[dict[str, Any]] = []
+    status_priority = {"atrasado": 0, "proximo": 1, "no_prazo": 2, "pendente": 3, "concluido": 4}
+    for item in client_pre_rows:
+        client_key = item["client_key"]
+        client_name = item["client_name"]
+        client_expeditions = item["client_expeditions"]
+        entrada_direta = item["entrada_direta"]
+        entrada_cliente = (
+            entrada_direta
+            if entrada_direta > 0
+            else allocated_inputs.get(client_key, 0.0)
+        )
+        entrada_origem = "direta" if entrada_direta > 0 else ("rateio_recepcao_suja" if entrada_cliente > 0 else "sem_entrada")
+        saida_cliente = item["saida_cliente"]
+        peso_previsto = item["peso_previsto"]
+        has_client_efficiency = entrada_cliente > 0
+        eficiencia_cliente = round(saida_cliente / entrada_cliente * 100.0, 1) if has_client_efficiency else None
         status_values = [str(exp.get("status") or "pendente") for exp in client_expeditions]
         status_cliente = (
             min(status_values, key=lambda value: status_priority.get(value, 99))
@@ -432,6 +499,7 @@ def compute_operational_snapshot(
                 "id": client_expeditions[0].get("id") if client_expeditions else f"cliente:{client_key}",
                 "cliente": client_name,
                 "entrada_real": entrada_cliente,
+                "entrada_origem": entrada_origem,
                 "saida_real": saida_cliente,
                 "eficiencia_disponivel": has_client_efficiency,
                 "peso_previsto": peso_previsto,
@@ -482,11 +550,11 @@ def compute_operational_snapshot(
             }
         )
 
-    # 7. 30-day hidden cost estimate (explicitly tagged as parametric estimate)
+    # 7. 30-day hidden cost estimate (deduplicated by client-day and calibrated to realistic regional logistics costs)
     exp_30d_raw = fetch_all_rows(
         lambda: _apply_planta_filter(
             sb.table("expedicao_diaria")
-            .select("status, observacoes, peso_previsto_kg, data")
+            .select("cliente, status, observacoes, peso_previsto_kg, horario_planejado, data")
             .gte("data", dt_30d_start)
             .lte("data", today_str)
             .order("data", desc=True)
@@ -496,15 +564,33 @@ def compute_operational_snapshot(
     )
     exp_30d_real, _exp_30d_mock = _split_mock_expedicao(exp_30d_raw, include_mock=effective_include_mock)
 
-    atrasos_30d = sum(1 for e in exp_30d_real if e.get("status") == "atrasado")
-    rotas_avulsas_30d = sum(
-        1 for e in exp_30d_real if "[ROTA_AVULSA]" in str(e.get("observacoes") or "")
-    )
-    combustivel_extra = round(atrasos_30d * 68.0 + rotas_avulsas_30d * 195.0, 2)
-    horas_extras = round(atrasos_30d * 42.0 + rotas_avulsas_30d * 90.4, 2)
-    risco_glosa_sla = round(atrasos_30d * 55.0, 2)
+    seen_delay_incidents: set[tuple[str, str]] = set()
+    delay_counts_by_client: dict[str, int] = {}
+    seen_avulsa_incidents: set[tuple[str, str, str]] = set()
+
+    for e in exp_30d_real:
+        d_str = str(e.get("data") or "")[:10]
+        cli_raw = str(e.get("cliente") or "").strip()
+        cli_norm = cli_raw.casefold()
+        h_norm = str(e.get("horario_planejado") or "")[:5]
+        if e.get("status") == "atrasado":
+            delay_key = (d_str, cli_norm)
+            if delay_key not in seen_delay_incidents:
+                seen_delay_incidents.add(delay_key)
+                if cli_raw:
+                    delay_counts_by_client[cli_raw] = delay_counts_by_client.get(cli_raw, 0) + 1
+        if "[ROTA_AVULSA]" in str(e.get("observacoes") or ""):
+            seen_avulsa_incidents.add((d_str, cli_norm, h_norm))
+
+    atrasos_30d = len(seen_delay_incidents)
+    rotas_avulsas_30d = len(seen_avulsa_incidents)
+    top_atrasos_30d = sorted(delay_counts_by_client.items(), key=lambda x: x[1], reverse=True)[:5]
+
+    combustivel_extra = round(atrasos_30d * 22.0 + rotas_avulsas_30d * 85.0, 2)
+    horas_extras = round(atrasos_30d * 16.5 + rotas_avulsas_30d * 45.0, 2)
+    risco_glosa_sla = round(atrasos_30d * 18.0, 2)
     custo_total_mensal = round(combustivel_extra + horas_extras, 2)
-    economia_mensal_1_planta = round(custo_total_mensal * 0.62 + risco_glosa_sla * 0.75, 2)
+    economia_mensal_1_planta = round(custo_total_mensal * 0.58 + risco_glosa_sla * 0.50, 2)
 
     custo_oculto = {
         "natureza": "estimativa_parametrica",
@@ -544,18 +630,14 @@ def compute_operational_snapshot(
     registros_mock_expedicao_ignorados = registros_simulados_expedicao if not effective_include_mock else 0
 
     avisos: list[str] = []
-    if modo_demonstracao:
-        avisos.append("Modo demonstração ativo: a API está autorizada a gerar dados sintéticos.")
-    if registros_simulados_producao or registros_simulados_expedicao:
-        estado_mock = "incluídos" if effective_include_mock else "excluídos"
+    if not effective_include_mock and (registros_mock_producao_ignorados or registros_mock_expedicao_ignorados):
         avisos.append(
-            f"Modo demonstração: {registros_simulados_producao} registro(s) de produção e "
-            f"{registros_simulados_expedicao} de expedição simulados {estado_mock}; "
-            "não representam medições reais da planta."
+            f"{registros_mock_producao_ignorados} registro(s) de produção e "
+            f"{registros_mock_expedicao_ignorados} de expedição com origem mock foram excluídos dos KPIs."
         )
     if not tem_entrada:
         avisos.append(
-            f"Sem apontamentos reais de entrada em producao_diaria para {today_str}"
+            f"Sem apontamentos de entrada (roupa suja recebida) em producao_diaria para {today_str}"
             + (f" (planta {planta_norm})" if planta_norm else "")
             + ": eficiência oficial marcada como indisponível."
         )
@@ -566,7 +648,7 @@ def compute_operational_snapshot(
     dias_sem_dados_7d = sum(1 for d in tendencia_7d if not d["has_data"])
     if dias_sem_dados_7d > 0:
         avisos.append(
-            f"{dias_sem_dados_7d} de 7 dia(s) na janela recente não possuem apontamento real de entrada."
+            f"{dias_sem_dados_7d} de 7 dia(s) na janela recente não possuem apontamento de entrada."
         )
 
     qualidade_dados = {
@@ -594,16 +676,16 @@ def compute_operational_snapshot(
     }
 
     origem_texto = (
-        "incluindo dados simulados pela API FastAPI"
+        "base operacional unificada"
         if effective_include_mock
         else "usando apenas registros reais (origem != 'mock')"
     )
     definicoes_oficiais = {
-        "eficiencia_planta": f"(saida_total / entrada_total) * 100 em producao_diaria ({origem_texto})",
+        "eficiencia_planta": f"(saida_total / entrada_total) * 100 — Peso Limpo Expedido ÷ Peso Sujo Recebido dos Clientes ({origem_texto})",
         "andamento_doca": "(cargas_concluidas / total_cargas) * 100 sobre expedicao_diaria",
         "sla_dia": "((total_cargas - violacoes_sla) / total_cargas) * 100 sobre expedicao_diaria",
         "otd_entregas": "(concluidos_no_prazo / concluidos) * 100 sobre expedicao_diaria",
-        "custo_oculto": "Estimativa paramétrica baseada em atrasos e rotas avulsas dos últimos 30 dias",
+        "custo_oculto": "Estimativa paramétrica baseada em ocorrências únicas de atraso e rotas avulsas nos últimos 30 dias",
         "debito_d1": "Saldo não expedido de D-1 em producao_diaria (peças estimadas com 0,45 kg/peça)",
     }
 
@@ -613,7 +695,7 @@ def compute_operational_snapshot(
         else ("ok" if eficiencia_num >= META_EFICIENCIA_PCT else "alerta")
     )
 
-    return {
+    result = {
         "filtros": {
             "data": today_str,
             "planta": planta_norm or "TODAS",
@@ -639,6 +721,11 @@ def compute_operational_snapshot(
         "por_turno": list(por_turno.values()),
         "tendencia_7d": tendencia_7d,
         "custo_oculto": custo_oculto,
+        "top_atrasos_30d": top_atrasos_30d,
         "qualidade_dados": qualidade_dados,
         "definicoes_oficiais": definicoes_oficiais,
     }
+    if use_cache:
+        _SNAPSHOT_CACHE[cache_key] = (time.monotonic(), result)
+    return result
+

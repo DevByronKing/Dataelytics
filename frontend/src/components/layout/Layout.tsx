@@ -1,6 +1,5 @@
-import React from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
 import NPSWidget from '../nps/NPSWidget'
 import { useAuth, canAccess } from '../../contexts/AuthContext'
 import { useLanguage } from '../../i18n/LanguageContext'
@@ -9,6 +8,8 @@ import type { TKey } from '../../i18n/translations'
 import LanguageSelect from '../LanguageSelect'
 import PlantSelect from '../PlantSelect'
 import { Icons } from '../Icons'
+import { useAlertas } from '../../hooks/useData'
+import { useOmnichannel } from '../NotificationPreviewModal'
 import elisLogo from '../../assets/elis-logo.png'
 
 const NAV_GROUPS: { group: Record<'pt' | 'en' | 'fr', string>; items: { path: string; Icon: React.FC<{ className?: string }> }[] }[] = [
@@ -48,16 +49,32 @@ export default function Layout() {
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [alertCenterOpen, setAlertCenterOpen] = useState(false)
+  const alertPopoverRef = useRef<HTMLDivElement>(null)
   const [search, setSearch] = useState('')
   const { user, logout } = useAuth()
   const { t, locale, lang } = useLanguage()
-  const { selectedDate, setSelectedDate, isCustomDate, resetToToday } = useOperational()
+  const { selectedDate, setSelectedDate, isCustomDate, resetToToday, selectedPlant } = useOperational()
+  const { alertas, marcarLido, marcarTodosLidos } = useAlertas()
+  const { openComposer } = useOmnichannel()
   const effectiveDateValue = selectedDate || getTodayBRTISO()
   const todayBtnLabel = { pt: 'Hoje', en: 'Today', fr: "Auj." }[lang]
 
   const label = (path: string) => t(`nav.${path}` as TKey)
 
   const [isLight, setIsLight] = useState(() => localStorage.getItem('theme') !== 'dark')
+
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (alertPopoverRef.current && !alertPopoverRef.current.contains(e.target as Node)) {
+        setAlertCenterOpen(false)
+      }
+    }
+    if (alertCenterOpen) {
+      document.addEventListener('mousedown', onOutside)
+      return () => document.removeEventListener('mousedown', onOutside)
+    }
+  }, [alertCenterOpen])
 
   useEffect(() => {
     document.documentElement.classList.toggle('light', isLight)
@@ -262,6 +279,127 @@ export default function Layout() {
             </div>
 
             <LanguageSelect variant="compact" />
+
+            {/* 🔔 Central Executiva de Alertas & Notificação à Gestão */}
+            <div className="relative" ref={alertPopoverRef}>
+              <button
+                type="button"
+                onClick={() => setAlertCenterOpen(v => !v)}
+                className="hdr-btn relative"
+                title={t('notif.centerTitle')}
+                aria-label={t('notif.centerTitle')}
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0a3 3 0 1 1-6 0" />
+                </svg>
+                {alertas.length > 0 && (
+                  <span
+                    className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center text-white shadow"
+                    style={{ background: 'var(--color-status-danger)' }}
+                  >
+                    {alertas.length > 9 ? '9+' : alertas.length}
+                  </span>
+                )}
+              </button>
+
+              {alertCenterOpen && (
+                <div
+                  className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-96 rounded-2xl shadow-2xl overflow-hidden z-[90]"
+                  style={{
+                    background: 'var(--color-surface-1)',
+                    border: '1px solid rgba(0, 155, 152, 0.30)',
+                    boxShadow: '0 20px 60px rgba(0,0,0,0.45)',
+                  }}
+                >
+                  <div
+                    className="px-4 py-3 flex items-center justify-between gap-2 border-b"
+                    style={{ background: 'var(--color-surface-2)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span>🔔</span>
+                      <strong className="text-xs font-bold truncate" style={{ color: 'var(--color-text-primary)' }}>
+                        {t('notif.centerTitle')} ({alertas.length})
+                      </strong>
+                    </div>
+                    {alertas.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => marcarTodosLidos()}
+                        className="text-[11px] font-semibold hover:underline shrink-0"
+                        style={{ color: 'var(--color-elis-teal)' }}
+                      >
+                        {t('notif.markAllRead')}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="p-3 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAlertCenterOpen(false)
+                        openComposer({
+                          plantaNome: `${selectedPlant.name} (${selectedPlant.uf})`,
+                          dataRef: effectiveDateValue,
+                        })
+                      }}
+                      className="w-full py-2.5 px-3 rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2 shadow-md transition-transform hover:scale-[1.01]"
+                      style={{ background: 'linear-gradient(135deg, #009B98, #059669)' }}
+                    >
+                      <span>📣</span> {t('notif.notifyMgmtBtn')} (WhatsApp • Teams • E-mail)
+                    </button>
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {alertas.length === 0 ? (
+                      <div className="py-8 px-4 text-center text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                        ✅ {t('notif.noUnread')}
+                      </div>
+                    ) : (
+                      alertas.map(al => {
+                        const icon =
+                          al.tipo === 'atrasado'
+                            ? '🔴'
+                            : al.tipo === 'proximo_limite'
+                            ? '🟡'
+                            : al.tipo === 'nao_expedido'
+                            ? '⏰'
+                            : '🟢'
+                        const timeTxt = al.created_at
+                          ? new Date(al.created_at).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+                          : ''
+                        return (
+                          <div key={al.id} className="px-3.5 py-2.5 flex items-start justify-between gap-2.5 hover:bg-white/5">
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className="text-xs mt-0.5 shrink-0">{icon}</span>
+                              <div className="min-w-0">
+                                <p className="text-xs leading-snug break-words m-0" style={{ color: 'var(--color-text-primary)' }}>
+                                  {al.mensagem}
+                                </p>
+                                {timeTxt && (
+                                  <span className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
+                                    {timeTxt}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => marcarLido(al.id)}
+                              className="w-6 h-6 rounded-md flex items-center justify-center text-[11px] shrink-0 hover:bg-white/10"
+                              style={{ color: 'var(--color-text-muted)' }}
+                              title="Marcar como lido"
+                            >
+                              ✓
+                            </button>
+                          </div>
+                        )
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button onClick={() => setIsLight(!isLight)} className="hdr-btn" title={isLight ? t('layout.darkMode') : t('layout.lightMode')}>
               {isLight ? <Icons.Moon className="w-4 h-4" /> : <Icons.Sun className="w-4 h-4" />}

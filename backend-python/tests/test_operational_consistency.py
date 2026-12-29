@@ -252,10 +252,9 @@ class TestOperationalConsistency(unittest.TestCase):
         self.assertIn("Operational summary", fallback.json()["data"]["answer"])
         self.assertIn("Ananindeua", fallback.json()["data"]["answer"])
 
-    def test_client_efficiency_is_unavailable_without_client_input(self):
+    def test_client_efficiency_is_unavailable_without_any_plant_input(self):
         target = "2026-12-22"
         self.sb.table("producao_diaria").insert([
-            {"data": target, "cliente": "Geral Planta", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
             {"data": target, "cliente": "Hospital A", "tipo": "saida", "peso_kg": 950, "turno": "manha", "planta": "CNN", "origem": "api"},
         ]).execute()
         self.sb.table("expedicao_diaria").insert({
@@ -274,6 +273,95 @@ class TestOperationalConsistency(unittest.TestCase):
 
         self.assertFalse(client["eficiencia_disponivel"])
         self.assertIsNone(client["eficiencia"])
+
+    def test_client_efficiency_allocates_aggregate_dirty_laundry_input_and_answers_system_questions(self):
+        target = "2026-12-22"
+        self.sb.table("producao_diaria").insert([
+            {"data": target, "cliente": "Geral Planta", "tipo": "entrada", "peso_kg": 1000, "turno": "manha", "planta": "CNN", "origem": "manual"},
+            {"data": target, "cliente": "Hospital São Lucas", "tipo": "saida", "peso_kg": 570, "turno": "manha", "planta": "CNN", "origem": "api"},
+            {"data": target, "cliente": "Hospital Santa Maria", "tipo": "saida", "peso_kg": 380, "turno": "manha", "planta": "CNN", "origem": "api"},
+        ]).execute()
+        self.sb.table("expedicao_diaria").insert([
+            {
+                "data": target,
+                "cliente": "Hospital São Lucas",
+                "horario_planejado": "10:00",
+                "horario_real": "09:50",
+                "status": "concluido",
+                "peso_previsto_kg": 600,
+                "peso_expedido_kg": 570,
+                "turno": "manha",
+                "planta": "CNN",
+            },
+            {
+                "data": target,
+                "cliente": "Hospital Santa Maria",
+                "horario_planejado": "11:00",
+                "horario_real": "10:55",
+                "status": "concluido",
+                "peso_previsto_kg": 400,
+                "peso_expedido_kg": 380,
+                "turno": "manha",
+                "planta": "CNN",
+            },
+            # Duplicate delay rows on the same client/day must be deduplicated in custo_oculto
+            {
+                "data": target,
+                "cliente": "Hotel Plaza",
+                "horario_planejado": "08:00",
+                "status": "atrasado",
+                "peso_previsto_kg": 300,
+                "peso_expedido_kg": 0,
+                "turno": "manha",
+                "planta": "CNN",
+            },
+            {
+                "data": target,
+                "cliente": "Hotel Plaza",
+                "horario_planejado": "08:00",
+                "status": "atrasado",
+                "peso_previsto_kg": 300,
+                "peso_expedido_kg": 0,
+                "turno": "manha",
+                "planta": "CNN",
+            },
+        ]).execute()
+
+        data = self.client.get(f"/api/indicadores/resumo?target_date={target}").json()["data"]
+        c_lucas = next(row for row in data["por_cliente"] if row["cliente"] == "Hospital São Lucas")
+        c_maria = next(row for row in data["por_cliente"] if row["cliente"] == "Hospital Santa Maria")
+
+        self.assertTrue(c_lucas["eficiencia_disponivel"])
+        self.assertTrue(c_maria["eficiencia_disponivel"])
+        self.assertEqual(c_lucas["entrada_origem"], "rateio_recepcao_suja")
+        self.assertAlmostEqual(
+            sum(row["entrada_real"] for row in data["por_cliente"]),
+            1000.0,
+            places=1,
+        )
+        self.assertIsNotNone(c_lucas["eficiencia"])
+        self.assertEqual(data["custo_oculto"]["atrasos_30d"], 1)
+        self.assertLess(data["custo_oculto"]["total_mensal"], 100.0)
+
+        # AI fast insights & comprehensive system knowledge answers
+        fast_ins = self.client.get(f"/api/ai/insights?date={target}&fast=true").json()["data"]
+        self.assertEqual(fast_ins["eficiencia_pct"], 95.0)
+        self.assertIn("95.0%", fast_ins["insights"])
+
+        coala_ans = self.client.post(
+            "/api/ai/chat",
+            json={"message": "O sistema usa o banco de dados do COALA?", "date": target},
+        ).json()["data"]["answer"]
+        self.assertIn("independente", coala_ans.lower())
+        self.assertIn("coala", coala_ans.lower())
+
+        cli_ans = self.client.post(
+            "/api/ai/chat",
+            json={"message": "Como está o Hospital São Lucas hoje?", "date": target},
+        ).json()["data"]["answer"]
+        self.assertIn("Hospital São Lucas", cli_ans)
+        self.assertIn("Recebido Sujo", cli_ans)
+
 
     def test_end_of_shift_alert_requires_secret_and_sends_only_once(self):
         from unittest.mock import AsyncMock

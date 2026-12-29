@@ -64,7 +64,7 @@ export default function Expedicao() {
   const [statusFilter, setStatusFilter] = useState('todos')
   const [turnoFilter, setTurnoFilter] = useState('todos')
 
-  const { dispatchAlert, sending } = useOmnichannel()
+  const { dispatchAlert, openComposer, sending } = useOmnichannel()
   const toast = useToast()
   const statusConfig: Record<string, { label: string; dot: string; bg: string }> = {
     concluido: { label: t('status.concluded'), dot: 'done', bg: 'transparent' },
@@ -136,7 +136,7 @@ export default function Expedicao() {
   const veiculoSugerido = rotaPeso <= 650
     ? `FROTA-15 (${t('exp.fastVuc')} • ${t('exp.capacity')} 800kg)`
     : `FROTA-08 (${t('exp.truck')} • ${t('exp.capacity')} 3,500kg)`
-  const custoEstimadoRota = +(215 + rotaPeso * 0.16 + (rotaMotivo.includes('Cirúrgica') ? 65 : 0)).toFixed(2)
+  const custoEstimadoRota = +(85 + rotaPeso * 0.06 + (rotaMotivo.includes('Cirúrgica') ? 35 : 0)).toFixed(2)
 
   const handleExecutarRotaAvulsa = async () => {
     if (!rotaCliente) return
@@ -181,9 +181,9 @@ export default function Expedicao() {
 
   return (
     <div className="space-y-4 sm:space-y-6" style={{ animation: 'var(--animate-in)' }} id="expedicao-view">
-      {/* Structured Mobile-Clean Header */}
+      {/* Structured Mobile & Notebook Clean Header */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
             <h1 className="text-base sm:text-xl font-bold m-0 leading-snug" style={{ color: 'var(--color-text-primary)' }}>
               {t('exp.title')}
@@ -206,6 +206,32 @@ export default function Expedicao() {
             style={{ background: 'var(--color-elis-teal-dark)', boxShadow: '0 4px 14px rgba(0, 155, 152, 0.30)' }}
           >
             ➕ {t('exp.extraRouteBtn')}
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              openComposer({
+                titulo: `Status Farol da Expedição — ${selectedPlant.name}`,
+                destinatarioGrupo: 'expedicao',
+                plantaNome: `${selectedPlant.name} (${selectedPlant.uf})`,
+                dataRef: selectedDate || 'Hoje',
+                tipo: stats.atrasados > 0 ? 'atrasado' : stats.proximos > 0 ? 'proximo_limite' : 'concluido',
+                mensagem:
+                  `🚚 *FAROL DA EXPEDIÇÃO — ${selectedPlant.name.toUpperCase()} (${selectedPlant.uf})*\n` +
+                  `📅 *Referência:* ${selectedDate || 'Hoje (BRT)'}\n\n` +
+                  `• ✅ *Concluídas:* ${stats.concluidos}/${stats.total} cargas\n` +
+                  `• 🟢 *No Prazo:* ${stats.no_prazo} | 🟡 *Próximas (≤30m):* ${stats.proximos} | 🔴 *Atrasadas:* ${stats.atrasados}\n` +
+                  (atrasadosReais.length > 0
+                    ? `\n🚨 *Prioridade Imediata:* ${atrasadosReais.slice(0, 4).map(e => `${e.cliente} (${e.horario_planejado?.slice(0, 5)})`).join(', ')}\n`
+                    : '') +
+                  `\n_Central Omnichannel — Dataelytics Elis_`,
+              })
+            }
+            className="justify-center px-3.5 py-2 rounded-lg text-xs font-bold text-white transition-transform hover:scale-105 flex items-center gap-1.5 whitespace-nowrap shadow-md"
+            style={{ background: 'linear-gradient(135deg, #009B98, #059669)' }}
+          >
+            📣 {t('notif.notifyMgmtBtn')}
           </button>
 
           <button
@@ -334,13 +360,13 @@ export default function Expedicao() {
             </div>
           )}
 
-          {/* KPIs */}
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 sm:gap-3">
+          {/* KPIs — 2 cols mobile, 3 cols tablet/notebook, 5 cols wide desktop */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5 sm:gap-3">
             <FilterCard label={t('exp.totalPlanned')} value={stats.total} onClick={() => setActiveModal('total')} detailsLabel={t('common.clickDetails')} />
             <FilterCard label={t('exp.onTime')} value={stats.no_prazo} color="var(--color-status-ok)" onClick={() => setActiveModal('no_prazo')} detailsLabel={t('common.clickDetails')} />
             <FilterCard label={t('exp.near30')} value={stats.proximos} color="var(--color-status-warning)" onClick={() => setActiveModal('proximo')} detailsLabel={t('common.clickDetails')} />
             <FilterCard label={t('exp.delayed')} value={stats.atrasados} color="var(--color-status-danger)" onClick={() => setActiveModal('atrasados')} detailsLabel={t('common.clickDetails')} />
-            <FilterCard label={t('exp.completed')} value={stats.concluidos} color="var(--color-elis-teal)" className="col-span-2 md:col-span-1" onClick={() => setActiveModal('expedidos')} detailsLabel={t('common.clickDetails')} />
+            <FilterCard label={t('exp.completed')} value={stats.concluidos} color="var(--color-elis-teal)" className="col-span-2 sm:col-span-2 xl:col-span-1" onClick={() => setActiveModal('expedidos')} detailsLabel={t('common.clickDetails')} />
           </div>
 
           {/* Main Dock Schedule: Mobile Operational Cards (<md) + Desktop Table (>=md) */}
@@ -534,6 +560,37 @@ export default function Expedicao() {
                           >
                             ✅ {t('exp.completeRoute')}
                           </button>
+                          {(exp.status === 'atrasado' || exp.status === 'proximo') && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openComposer({
+                                  titulo: `Prioridade SLA — ${exp.cliente}`,
+                                  destinatarioGrupo: 'sla',
+                                  cliente: exp.cliente,
+                                  expedicao_id: exp.id,
+                                  plantaNome: `${selectedPlant.name} (${selectedPlant.uf})`,
+                                  dataRef: selectedDate || 'Hoje',
+                                  tipo: exp.status === 'atrasado' ? 'atrasado' : 'proximo_limite',
+                                  mensagem:
+                                    `${exp.status === 'atrasado' ? '🚨 *ALERTA DE ATRASO SLA*' : '🟡 *ATENÇÃO: JANELA PRÓXIMA DO LIMITE*'} — *${exp.cliente}*\n` +
+                                    `📍 *Planta:* ${selectedPlant.name} (${selectedPlant.uf})\n` +
+                                    `⏰ *Janela Contratual:* ${exp.horario_planejado?.slice(0, 5)} BRT\n` +
+                                    `📦 *Volume Previsto:* ${(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg\n\n` +
+                                    `_Acionamento prioritário na doca — Dataelytics Elis_`,
+                                })
+                              }
+                              className="px-3 py-2.5 rounded-xl text-xs font-bold shrink-0"
+                              style={{
+                                background: exp.status === 'atrasado' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
+                                color: exp.status === 'atrasado' ? 'var(--color-status-danger)' : 'var(--color-status-warning)',
+                                border: `1px solid ${exp.status === 'atrasado' ? 'rgba(239,68,68,0.35)' : 'rgba(245,158,11,0.35)'}`,
+                              }}
+                              title={t('notif.notifyMgmtBtn')}
+                            >
+                              📣
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setQrModalExpId(exp.id)}
@@ -754,6 +811,37 @@ export default function Expedicao() {
                                   >
                                     ✅ {t('exp.completeBtn')}
                                   </button>
+                                  {(exp.status === 'atrasado' || exp.status === 'proximo') && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        openComposer({
+                                          titulo: `Prioridade SLA — ${exp.cliente}`,
+                                          destinatarioGrupo: 'sla',
+                                          cliente: exp.cliente,
+                                          expedicao_id: exp.id,
+                                          plantaNome: `${selectedPlant.name} (${selectedPlant.uf})`,
+                                          dataRef: selectedDate || 'Hoje',
+                                          tipo: exp.status === 'atrasado' ? 'atrasado' : 'proximo_limite',
+                                          mensagem:
+                                            `${exp.status === 'atrasado' ? '🚨 *ALERTA DE ATRASO SLA*' : '🟡 *ATENÇÃO: JANELA PRÓXIMA DO LIMITE*'} — *${exp.cliente}*\n` +
+                                            `📍 *Planta:* ${selectedPlant.name} (${selectedPlant.uf})\n` +
+                                            `⏰ *Janela Contratual:* ${exp.horario_planejado?.slice(0, 5)} BRT\n` +
+                                            `📦 *Volume Previsto:* ${(exp.peso_previsto_kg || 0).toLocaleString(locale)} kg\n\n` +
+                                            `_Acionamento prioritário na doca — Dataelytics Elis_`,
+                                        })
+                                      }
+                                      className="text-xs px-2 py-1.5 rounded-lg font-bold transition-all hover:scale-105"
+                                      style={{
+                                        background: exp.status === 'atrasado' ? 'rgba(239,68,68,0.14)' : 'rgba(245,158,11,0.14)',
+                                        color: exp.status === 'atrasado' ? 'var(--color-status-danger)' : 'var(--color-status-warning)',
+                                        border: `1px solid ${exp.status === 'atrasado' ? 'rgba(239,68,68,0.35)' : 'rgba(245,158,11,0.35)'}`,
+                                      }}
+                                      title={t('notif.notifyMgmtBtn')}
+                                    >
+                                      📣
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => setQrModalExpId(exp.id)}

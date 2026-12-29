@@ -145,13 +145,16 @@ def _resolve_write_date(target_date: str | None) -> str:
         return today_iso()
 
 
+from app.core.metrics_engine import invalidate_operational_cache
+
+
 @router.post("/entrada")
 async def registrar_entrada(
     body: ProducaoCreate,
     target_date: str | None = Query(default=None),
     user: dict = Depends(require_operacional),
 ):
-    """Registrar peso de entrada na planta."""
+    """Registrar peso de entrada (roupa suja recebida dos clientes) na planta."""
     sb = get_supabase()
     if body.tipo != "entrada":
         raise HTTPException(400, "Use o endpoint /saida para registrar saídas")
@@ -162,6 +165,7 @@ async def registrar_entrada(
     if not resp.data:
         raise HTTPException(500, "Erro ao registrar entrada")
 
+    invalidate_operational_cache()
     return {"success": True, "data": resp.data[0]}
 
 
@@ -171,7 +175,7 @@ async def registrar_saida(
     target_date: str | None = Query(default=None),
     user: dict = Depends(require_operacional),
 ):
-    """Registrar peso de saída por cliente."""
+    """Registrar peso de saída (roupa limpa expedida) por cliente."""
     sb = get_supabase()
     if body.tipo != "saida":
         raise HTTPException(400, "Use o endpoint /entrada para registrar entradas")
@@ -182,4 +186,6 @@ async def registrar_saida(
     if not resp.data:
         raise HTTPException(500, "Erro ao registrar saída")
 
+    invalidate_operational_cache()
     return {"success": True, "data": resp.data[0]}
+

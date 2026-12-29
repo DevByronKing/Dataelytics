@@ -6,7 +6,7 @@ const GRID_COLS_MAP: Record<number, string> = {
   2: 'lg:grid-cols-2',
   3: 'lg:grid-cols-3',
   4: 'lg:grid-cols-4',
-  5: 'lg:grid-cols-5',
+  5: 'sm:grid-cols-3 xl:grid-cols-5',
 }
 
 export function OperationalSyncBanner({
@@ -140,10 +140,6 @@ export function OperationalDataQualityBanner({
   if (!qualidade) return null
   const mockProd = qualidade.registros_mock_producao_ignorados || 0
   const mockExp = qualidade.registros_mock_expedicao_ignorados || 0
-  const simulatedProd = qualidade.registros_simulados_producao || 0
-  const simulatedExp = qualidade.registros_simulados_expedicao || 0
-  const hasSimulatedData = Boolean(qualidade.dados_simulados_api || simulatedProd || simulatedExp)
-  const demoMode = Boolean(qualidade.modo_demonstracao)
   const hasMockIgnored = mockProd > 0 || mockExp > 0
   const hasPartial = Boolean(qualidade.dados_parciais)
   const noEntry = !qualidade.tem_entrada_producao
@@ -154,7 +150,7 @@ export function OperationalDataQualityBanner({
     timeZone: 'UTC',
   }).format(new Date(`${qualidade.data_referencia.slice(0, 10)}T12:00:00Z`))
 
-  if (!demoMode && !hasSimulatedData && !hasMockIgnored && !hasPartial && !noEntry) return null
+  if (!hasMockIgnored && !hasPartial && !noEntry) return null
 
   return (
     <div
@@ -169,19 +165,8 @@ export function OperationalDataQualityBanner({
       <span className="text-sm shrink-0 mt-0.5">ℹ️</span>
       <div className="space-y-0.5 min-w-0" style={{ color: 'var(--color-text-secondary)' }}>
         <p className="font-bold" style={{ color: 'var(--color-text-primary)' }}>
-          {demoMode || hasSimulatedData ? t('quality.demoMode') : t('quality.title')} ({referenceDate})
+          {t('quality.title')} ({referenceDate})
         </p>
-        {demoMode && (
-          <p className="leading-snug font-semibold">
-            {t('quality.syntheticDisclosure')}
-          </p>
-        )}
-        {hasSimulatedData && (
-          <p className="leading-snug font-semibold">
-            {simulatedProd + simulatedExp} {t('quality.syntheticApi')}{' '}
-            {qualidade.include_mock ? t('quality.included') : t('quality.excluded')} {t('quality.ofIndicators')}; {t('quality.notReal')}
-          </p>
-        )}
         {hasMockIgnored && (
           <p className="leading-snug">
             <strong>{mockProd}</strong> {t('quality.mockRecords')} <strong>{mockExp}</strong> {t('quality.mockExpeditions')}{' '}

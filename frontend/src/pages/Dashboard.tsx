@@ -41,7 +41,7 @@ export default function Dashboard() {
   } = useProducao(selectedDate, selectedPlantFilter)
 
   const [activeModal, setActiveModal] = useState<ModalVariant | null>(null)
-  const { dispatchAlert, sending } = useOmnichannel()
+  const { dispatchAlert, openComposer, sending } = useOmnichannel()
 
   const isLoading = loadingExp || loadingProd
   const isRefreshing = refreshingExp || refreshingProd
@@ -101,21 +101,45 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-4 sm:space-y-6 relative" style={{ animation: 'var(--animate-in)' }} id="dashboard-view">
-      {/* Structured Mobile-Clean Header */}
+      {/* Structured Mobile & Notebook Clean Header */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
             <h1 className="text-base sm:text-xl font-bold m-0 leading-snug" style={{ color: 'var(--color-text-primary)' }}>
               {t('dash.header')}
             </h1>
             <p className="text-[11px] sm:text-xs mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              {selectedPlant.name} ({selectedPlant.uf}) • {t('dash.headerSub')}
+              {selectedPlant.name} ({selectedPlant.uf}) • {t('dash.headerSub')} • {t('dash.live')}
             </p>
           </div>
-          <div className="shrink-0 flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                openComposer({
+                  titulo: `Síntese Executiva — ${selectedPlant.name} (${selectedPlant.uf})`,
+                  destinatarioGrupo: 'diretoria',
+                  plantaNome: `${selectedPlant.name} (${selectedPlant.uf})`,
+                  dataRef: selectedDate || 'Hoje',
+                  tipo: stats.atrasados > 0 ? 'atrasado' : 'concluido',
+                  mensagem:
+                    `📊 *SÍNTESE EXECUTIVA — ${selectedPlant.name.toUpperCase()} (${selectedPlant.uf})*\n` +
+                    `📅 *Período:* ${selectedDate || 'Hoje (BRT)'}\n\n` +
+                    `⚡ *Eficiência Oficial da Planta:* *${efLabel}* (Meta: ≥ 94%)\n` +
+                    `📥 *Recebido Sujo:* ${numberFormat.format(resumo.entrada_total)} kg | 📤 *Expedido Limpo:* ${numberFormat.format(resumo.saida_total)} kg\n` +
+                    `🚚 *Farol da Expedição:* ${stats.concluidos}/${stats.total} concluídas (${andamentoPct}) | 🔴 ${stats.atrasados} atraso(s) | 🟡 ${stats.proximos} próximo(s)\n` +
+                    `💰 *Custo Oculto Estimado (30d):* ${currencyFormat.format(custoOculto.total_mensal)}\n\n` +
+                    `_Relatório gerado via Fonte Canônica — Dataelytics Elis_`,
+                })
+              }
+              className="px-3 py-1.5 rounded-full text-xs font-bold text-white flex items-center gap-1.5 shadow-md transition-transform hover:scale-105 whitespace-nowrap"
+              style={{ background: 'linear-gradient(135deg, #009B98, #059669)' }}
+            >
+              <span>📣</span> {t('notif.notifyMgmtBtn')}
+            </button>
             <DatePicker value={selectedDate} onChange={setSelectedDate} />
             <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-[10px] font-semibold whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-semibold whitespace-nowrap"
               style={{
                 background: 'var(--color-surface-2)',
                 border: '1px solid var(--border-subtle)',
@@ -209,8 +233,8 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* KPI Row */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
+          {/* KPI Row — 2 cols mobile, 3 cols tablet/notebook, 5 cols wide desktop/TV */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2.5 sm:gap-4">
             <KPICard
               label={t('dash.kpiProgress')}
               value={andamentoPct}
@@ -248,7 +272,7 @@ export default function Dashboard() {
               sub={hasEf ? t('dash.goal94') : t('dash.noEntryToday')}
               icon="⚡"
               variant={hasEf ? (efNum >= 94 ? 'success' : 'danger') : undefined}
-              className="col-span-2 lg:col-span-1"
+              className="col-span-2 sm:col-span-2 xl:col-span-1"
               onClick={() => setActiveModal('eficiencia')}
             />
           </div>

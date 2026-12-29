@@ -442,7 +442,7 @@ body {
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5), 0 0 40px rgba(0, 155, 152, 0.08);
   width: 100%;
   max-width: 720px;
-  max-height: 85vh;
+  max-height: min(88dvh, 88vh);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -458,14 +458,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 1.25rem 1.5rem;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
 .kpi-modal-header h3 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: clamp(0.95rem, 2.2vw, 1.1rem);
   font-weight: 700;
   color: var(--color-text-primary);
   display: flex;
@@ -477,14 +478,15 @@ body {
   background: var(--color-surface-3);
   border: 1px solid var(--border-subtle);
   color: var(--color-text-secondary);
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   transition: all 0.2s ease;
 }
 
@@ -495,9 +497,10 @@ body {
 }
 
 .kpi-modal-body {
-  padding: 1.25rem 1.5rem;
+  padding: 1rem 1.25rem;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
 }
 
 .kpi-modal-body::-webkit-scrollbar { width: 4px; }

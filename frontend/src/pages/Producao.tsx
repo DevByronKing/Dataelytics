@@ -12,6 +12,7 @@ import {
   OperationalSkeleton,
   OperationalSyncBanner,
 } from '../components/OperationalLoader'
+import { useOmnichannel } from '../components/NotificationPreviewModal'
 import { exportToExcel } from '../lib/exportUtils'
 import { useToast } from '../contexts/ToastContext'
 import { useOperational } from '../contexts/OperationalContext'
@@ -20,6 +21,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 export default function Producao() {
   const { t, locale } = useLanguage()
   const { selectedDate, setSelectedDate, selectedPlant, selectedPlantFilter } = useOperational()
+  const { openComposer } = useOmnichannel()
   const {
     resumo,
     porCliente,
@@ -85,7 +87,7 @@ export default function Producao() {
     <div className="space-y-4 sm:space-y-6" style={{ animation: 'var(--animate-in)' }} id="producao-view">
       {/* Header */}
       <div className="flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="min-w-0">
             <h1 className="text-base sm:text-xl font-bold m-0 leading-snug" style={{ color: 'var(--color-text-primary)' }}>
               {t('prod.title')}
@@ -102,14 +104,39 @@ export default function Producao() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() =>
+              openComposer({
+                titulo: `Boletim de Eficiência da Produção — ${selectedPlant.name}`,
+                destinatarioGrupo: 'gerencia',
+                plantaNome: `${selectedPlant.name} (${selectedPlant.uf})`,
+                dataRef: selectedDate || 'Hoje',
+                tipo: hasEf && efNum < 94 ? 'atrasado' : 'concluido',
+                mensagem:
+                  `🏭 *EFICIÊNCIA DA PRODUÇÃO — ${selectedPlant.name.toUpperCase()} (${selectedPlant.uf})*\n` +
+                  `📅 *Data de Referência:* ${selectedDate || 'Hoje (BRT)'}\n\n` +
+                  `📥 *Peso Recebido (Roupa Suja dos Clientes):* ${resumo.entrada_total.toLocaleString(locale)} kg\n` +
+                  `📤 *Peso Expedido (Roupa Limpa Entregue):* ${resumo.saida_total.toLocaleString(locale)} kg\n` +
+                  `⏳ *Saldo em Processamento na Planta:* ${resumo.pendente.toLocaleString(locale)} kg\n` +
+                  `⚡ *Eficiência Oficial (Limpo ÷ Sujo):* *${efLabel}* (Meta: ≥ 94%)\n\n` +
+                  `_Fonte Canônica Unificada — Dataelytics Elis_`,
+              })
+            }
+            className="px-3.5 py-2 rounded-lg text-xs font-bold text-white flex items-center gap-1.5 shadow-md transition-transform hover:scale-105 whitespace-nowrap"
+            style={{ background: 'linear-gradient(135deg, #009B98, #059669)' }}
+          >
+            📣 {t('notif.notifyMgmtBtn')}
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               exportToExcel(
                 filteredClientes.map(c => ({
                   Cliente: c.cliente,
                   Status: c.status,
                   Peso_Previsto_kg: c.peso_previsto,
-                  Entrada_Real_kg: c.entrada_real,
-                  Saida_Real_kg: c.saida_real,
+                  Recebido_Sujo_kg: c.entrada_real,
+                  Expedido_Limpo_kg: c.saida_real,
                   Eficiencia_pct: c.eficiencia,
                   Horario_Planejado: c.horario_planejado?.slice(0, 5),
                 })),
@@ -127,6 +154,36 @@ export default function Producao() {
           >
             📊 {t('prod.exportXlsx')}
           </button>
+        </div>
+      </div>
+
+      {/* Explicit Soiled-Input Mass-Balance Framing Banner */}
+      <div
+        className="rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        style={{
+          background: 'linear-gradient(135deg, rgba(0, 155, 152, 0.10), rgba(59, 130, 246, 0.06))',
+          border: '1px solid rgba(0, 155, 152, 0.28)',
+        }}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span className="text-lg shrink-0 mt-0.5">🧺</span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold m-0" style={{ color: 'var(--color-elis-teal)' }}>
+              {t('prod.dirtyNoteTitle')}
+            </p>
+            <p className="text-xs mt-0.5 mb-0 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+              {t('prod.dirtyNoteDesc')}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold shrink-0">
+          <span className="px-2.5 py-1 rounded-lg" style={{ background: 'rgba(59,130,246,0.14)', color: 'var(--color-status-info)' }}>
+            📥 Sujo Clientes
+          </span>
+          <span style={{ color: 'var(--color-text-muted)' }}>→</span>
+          <span className="px-2.5 py-1 rounded-lg" style={{ background: 'rgba(0,155,152,0.15)', color: 'var(--color-elis-teal)' }}>
+            📤 Limpo Doca
+          </span>
         </div>
       </div>
 
@@ -151,17 +208,17 @@ export default function Producao() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             <ProdCard
               icon="📥"
-              label={`${t('prod.receivedWeight')} (Entrada)`}
+              label={t('prod.receivedWeight')}
               value={`${resumo.entrada_total.toLocaleString(locale)} kg`}
-              sub={`${(resumo.entrada_total / 1000).toFixed(1)}t`}
+              sub={`${(resumo.entrada_total / 1000).toFixed(1)}t • ${t('prod.dirtyBadge')}`}
               color="var(--color-status-info)"
               onClick={() => setActiveModal('total')}
             />
             <ProdCard
               icon="📤"
-              label={`${t('prod.shippedWeight')} (Saída)`}
+              label={t('prod.shippedWeight')}
               value={`${resumo.saida_total.toLocaleString(locale)} kg`}
-              sub={`${stats.concluidos} / ${stats.total}`}
+              sub={`${stats.concluidos}/${stats.total} cargas • ${t('prod.cleanBadge')}`}
               color="var(--color-elis-teal)"
               onClick={() => setActiveModal('expedidos')}
             />
